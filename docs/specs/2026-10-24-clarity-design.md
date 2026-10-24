@@ -160,7 +160,8 @@ menu that FSR 4 Lite and FSR frame gen are active; Remove and check the folder m
 
 ## 9. Open items (resolved during the plan, before build)
 
-- Source link for the packed OptiScaler pre-release (`v10.0.0-dev1_20261022`): find the matching commit so the GPL
-  notice points at real source.
-- Where OptiScaler v10 looks for `amdvkffx64.dll` (game folder vs `OptiScaler\`): checked on the Ally.
-- Plugin download size, measured after packaging (estimate 60 to 100 MB).
+- Source link: resolved. OptiScaler.dll's version resource reads `10.0.0-dev (fa44a4a8) (20261022_022839)`; commit
+  fa44a4a8353fa2efc4e22dc5da4260515606d717 is linked in `THIRD-PARTY-NOTICES.md`.
+- Where OptiScaler v10 looks for `amdvkffx64.dll` (game folder vs `OptiScaler\`): checked on the Ally (open).
+- Plugin download size: resolved, `clarity-0.1.0.zip` is 125.7 MB (above the 60 to 100 MB estimate; OptiScaler's
+  DLLs compress poorly).

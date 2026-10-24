@@ -50,6 +50,8 @@ LICENSE
 THIRD-PARTY-NOTICES.md
 ```
 
+Download size: `clarity-0.1.0.zip` is 125.7 MB.
+
 ## Tests
 
 None of the tests touch real games:
