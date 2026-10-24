@@ -43,11 +43,13 @@
 
 ## Install
 
-1. Install [Decky Loader for Windows](https://musika08.github.io/decky-windows-store/plugins) on your handheld or PC.
+1. Install Decky Loader for Windows on your handheld or PC. *(Public download coming soon.)*
 2. In Decky, open the **Store**, find **Clarity** and install it.
 3. Keep your AMD graphics driver up to date: Clarity takes the FSR 4 files from it.
 
-On another Decky build, add the store list yourself: Decky settings, Store, **Custom**, `https://musika08.github.io/decky-windows-store/plugins`.
+Or install the zip from the [latest release](https://github.com/musika08/clarity/releases/latest) by hand.
+
+On another Decky build, add the store list yourself: Decky settings, Store, **Custom**, then enter `https://musika08.github.io/decky-windows-store/plugins`. That address is for Decky to read; opening it in a browser only shows the raw plugin list.
 
 ## Use
 
