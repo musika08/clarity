@@ -18,6 +18,8 @@ from clarity.settings import AMD_SOURCES, Settings, game_defaults  # noqa: E402
 
 RUNNING = "Close the game first"
 NOT_DX12 = "This game may not be DirectX 12"
+ANTICHEAT = ("This game uses {name}. OptiScaler can get your account banned in online play. "
+             "Only install it if you play this game offline.")
 NO_EXE = "Couldn't find this game's program. Use Change to pick the folder with its .exe."
 GONE = "That game is no longer in the list."
 INSTALLED_FIRST = "Remove OptiScaler from this game first."
@@ -62,6 +64,7 @@ class Plugin:
         self._amd = None                 # (AmdPair | None, reason), refreshed on demand
         self._exe_cache: dict[str, object] = {}   # install dir -> ExeChoice | None
         self._dx12_cache: dict[tuple, bool] = {}  # (exe, size, mtime) -> mentions d3d12
+        self._ac_cache: dict[str, str] = {}       # first folder searched -> anti-cheat name or ''
 
     def _attach(self, settings, payload, steam_games=None, process_paths=None, find_pair=None) -> None:
         self.settings, self._payload = settings, payload
@@ -125,6 +128,20 @@ class Plugin:
             self._dx12_cache[key] = games.mentions_d3d12(exe)
         return self._dx12_cache[key]
 
+    def _anticheat(self, install_dir: str, folder) -> str:
+        """Steam games: the whole install folder. Hand-added ones: the exe folder and the two above it (Unreal games
+        keep the exe in Binaries/Win64 and the anti-cheat at the top)."""
+        if install_dir:
+            folders = [install_dir]
+        elif folder:
+            parent = os.path.dirname(folder)
+            folders = [folder] + [p for p in (parent, os.path.dirname(parent)) if p and os.path.dirname(p) != p]
+        else:
+            return ""
+        if folders[0] not in self._ac_cache:
+            self._ac_cache[folders[0]] = games.anticheat_in(folders)
+        return self._ac_cache[folders[0]]
+
     def _row(self, gid, source, entry, install_dir, running_paths, check_dx12: bool) -> dict:
         choice = self._exe(entry, install_dir)
         folder = choice.folder if choice else None
@@ -137,7 +154,8 @@ class Plugin:
         elif check_dx12 and choice.exe and not self._dx12(choice.exe):
             warning = NOT_DX12
         return {"id": gid, "name": entry["name"], "source": source, "status": status, "model": entry["model"],
-                "frame_gen": entry["frame_gen"], "exe_folder": folder, "warning": warning}
+                "frame_gen": entry["frame_gen"], "exe_folder": folder, "warning": warning,
+                "anticheat": self._anticheat(install_dir, folder)}
 
     def _find(self, gid: str):
         for e in self._entries():
@@ -196,12 +214,15 @@ class Plugin:
             return _ok(game=self._row(*e, self._process_paths(), check_dx12=True))
         return await self._run(work)
 
-    async def install_game(self, gid) -> dict:
+    async def install_game(self, gid, confirmed=False) -> dict:
         def work():
             got = self._folder_for_change(gid)
             if isinstance(got, dict):
                 return got
-            _gid, _src, entry, _dir, folder = got
+            _gid, _src, entry, install_dir, folder = got
+            ac = self._anticheat(install_dir, folder)
+            if ac and confirmed is not True:
+                return {"ok": False, "needs_confirm": True, "message": ANTICHEAT.format(name=ac)}
             pair, why = self._amd_pair(refresh=True)
             if pair is None:
                 return _fail(why)

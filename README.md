@@ -15,6 +15,10 @@ it again cleanly. Unofficial. Licensed GPL-3.0-only (see `LICENSE` and `THIRD-PA
 - Safe install: every game file Clarity would overwrite is backed up first, a receipt lists what was added, and
   Remove puts the folder back exactly as it was. A file a game update changed since is left alone and reported.
 - Refuses to touch a game while it is running, or one where OptiScaler was installed by something else.
+- Anti-cheat warning: a game that ships Easy Anti-Cheat or BattlEye files shows "Uses anti-cheat" and needs a
+  second tap (Install anyway) to install. OptiScaler's own README says not to use it in online games because it may
+  trigger anti-cheat and cause bans; anti-cheat built into a game or installed system-wide (e.g. Valve's VAC) leaves
+  no files, so the panel also carries a standing "don't use it in online games" note.
 
 The FSR 4 model and frame generation are OptiScaler settings (`OptiScaler.ini`): Lite is `Fsr4Model=3` with
 `Fsr4GpuSupport=4`, Standard is `Fsr4Model=1` with `Fsr4GpuSupport=2`, both with `Dx12Upscaler=ffx`; frame generation

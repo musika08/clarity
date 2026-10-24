@@ -22,3 +22,12 @@ test('statusLine for each state', () => {
 test('model labels', () => {
   assert.deepEqual(MODEL_LABELS, { lite: 'Lite', standard: 'Standard', auto: 'Auto' });
 });
+
+import { anticheatLine, ONLINE_NOTE } from '../../src/view.ts';
+
+test('anti-cheat warning text', () => {
+  assert.equal(anticheatLine('Easy Anti-Cheat'),
+    'This game uses Easy Anti-Cheat. OptiScaler can get your account banned in online play. Only install it if you play this game offline.');
+  assert.equal(anticheatLine(''), '');
+  assert.equal(ONLINE_NOTE, "Don't use OptiScaler in online games: anti-cheat can ban accounts that use it, even when Clarity shows no warning.");
+});

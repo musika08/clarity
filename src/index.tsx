@@ -3,7 +3,7 @@ import { ButtonItem, Focusable, PanelSection, PanelSectionRow, ToggleField, stat
 import { useEffect, useRef, useState } from 'react';
 import { FaCheck, FaEye } from 'react-icons/fa';
 import { PickerOption, choose, focusIndex, pressCancel, pressRow, rowValue } from './picker';
-import { Amd, Game, MODEL_OPTIONS, Model, amdLine, statusLine } from './view';
+import { Amd, Game, MODEL_OPTIONS, Model, ONLINE_NOTE, amdLine, anticheatLine, statusLine } from './view';
 
 type Reply = { ok: boolean; message: string };
 type Overview = Reply & { amd: Amd; build: string; amd_folder: string; games: Game[] };
@@ -22,7 +22,7 @@ function safe<A extends unknown[], R extends Reply>(fn: (...args: A) => Promise<
 
 const getOverview = safe(callable<[], Overview>('get_overview'));
 const getGame = safe(callable<[id: string], Reply & { game?: Game }>('get_game'));
-const installGame = safe(callable<[id: string], Reply>('install_game'));
+const installGame = safe(callable<[id: string, confirmed?: boolean], Reply & { needs_confirm?: boolean }>('install_game'));
 const removeGame = safe(callable<[id: string], Reply>('remove_game'));
 const setModel = safe(callable<[id: string, model: Model], Reply>('set_model'));
 const setFrameGen = safe(callable<[id: string, on: boolean], Reply>('set_frame_gen'));
@@ -165,6 +165,8 @@ function GamePage(props: { id: string; onBack: () => void; onChanged: () => void
   const [game, setGame] = useState<Game | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Reply | null>(null);
+  // Set while an anti-cheat game waits for the user to tap Install anyway or Cancel.
+  const [confirm, setConfirm] = useState<string | null>(null);
 
   const load = async () => {
     const r = await getGame(props.id);
@@ -206,7 +208,17 @@ function GamePage(props: { id: string; onBack: () => void; onChanged: () => void
         <ButtonItem
           layout="below"
           disabled={busy || !game.exe_folder}
-          onClick={() => act(() => (installed ? removeGame(game.id) : installGame(game.id)))}
+          onClick={() =>
+            act(async () => {
+              if (installed) return removeGame(game.id);
+              const r = await installGame(game.id);
+              if (r.needs_confirm) {
+                setConfirm(r.message);
+                return { ok: true, message: '' };
+              }
+              return r;
+            })
+          }
         >
           {installed ? 'Remove OptiScaler' : 'Install OptiScaler'}
         </ButtonItem>
@@ -258,6 +270,29 @@ function GamePage(props: { id: string; onBack: () => void; onChanged: () => void
           </ButtonItem>
         </PanelSectionRow>
       )}
+      {confirm && (
+        <>
+          <Note text={confirm} color="#ff6b6b" />
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              disabled={busy}
+              onClick={() => {
+                setConfirm(null);
+                act(() => installGame(game.id, true));
+              }}
+            >
+              Install anyway
+            </ButtonItem>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem layout="below" disabled={busy} onClick={() => setConfirm(null)}>
+              Cancel
+            </ButtonItem>
+          </PanelSectionRow>
+        </>
+      )}
+      {!confirm && <Note text={anticheatLine(game.anticheat)} color="#ff6b6b" />}
       <Note text={game.warning} color="#ffb74d" />
       {note && <Note text={note.message} color={note.ok ? '#8bc34a' : '#ff6b6b'} />}
       <Note text="Changes apply the next time the game starts." color="#8b929a" />
@@ -299,13 +334,14 @@ function Content() {
           <PanelSectionRow key={g.id}>
             <ButtonItem
               layout="below"
-              description={statusLine(g) + (g.warning ? ' · ' + g.warning : '')}
+              description={statusLine(g) + (g.anticheat ? ' · Uses anti-cheat' : '') + (g.warning ? ' · ' + g.warning : '')}
               onClick={() => setPage(g.id)}
             >
               {g.name}
             </ButtonItem>
           </PanelSectionRow>
         ))}
+        <Note text={ONLINE_NOTE} color="#ffb74d" />
         <PanelSectionRow>
           <ButtonItem
             layout="below"

@@ -151,6 +151,15 @@ Automatic (no real games touched):
 On the Ally (owner's device): one DX12 Steam game with Lite, frame gen off then on; confirm in OptiScaler's in-game
 menu that FSR 4 Lite and FSR frame gen are active; Remove and check the folder matches the pre-install listing.
 
+## 7a. Anti-cheat warning (owner decision 2026-10-24)
+
+OptiScaler's README: "Do not use this mod with online games", it "may trigger anti-cheat software and cause bans".
+A game whose folder holds Easy Anti-Cheat or BattlEye files (`EasyAntiCheat\`, `BattlEye\`, `start_protected_game.exe`,
+`BEService*.exe`, `BEClient*.dll`; Steam: the install folder, 4 levels; hand-added: the exe folder and two above) shows
+"Uses anti-cheat" in the list, a red warning on its page, and Install needs a second tap (Install anyway / Cancel).
+Anti-cheat with no files in the game folder can't be seen, so the main panel always says not to use OptiScaler in
+online games. On the Ally only Space Marine 2 is detected (Darktide and Dota 2 show nothing).
+
 ## 8. Not in this version
 
 - FSR 4 for Vulkan or DX11 games is not targeted (DX12 only, per current Lite reports); such games get the warning.

@@ -99,3 +99,31 @@ def test_process_paths_includes_python():
     me = os.path.normcase(os.path.realpath(sys.executable))
     seen = {os.path.normcase(os.path.realpath(p)) for p in procs.process_paths()}
     assert me in seen
+
+
+def test_anticheat_easy_anti_cheat_folder(tmp_path):
+    # Space Marine 2 (seen on the Ally): EasyAntiCheat\ folder and start_protected_game.exe at the top.
+    root = str(tmp_path / "Space Marine 2")
+    _exe(os.path.join(root, "EasyAntiCheat", "EasyAntiCheat_EOS_Setup.exe"), 10)
+    assert games.anticheat_in([root]) == "Easy Anti-Cheat"
+
+
+def test_anticheat_start_protected_game_only(tmp_path):
+    root = str(tmp_path / "G")
+    _exe(os.path.join(root, "start_protected_game.exe"), 10)
+    assert games.anticheat_in([root]) == "Easy Anti-Cheat"
+
+
+def test_anticheat_battleye(tmp_path):
+    root = str(tmp_path / "G")
+    _exe(os.path.join(root, "Binaries", "Win64", "BattlEye", "BEClient_x64.dll"), 10)
+    assert games.anticheat_in([root]) == "BattlEye"
+    other = str(tmp_path / "H")
+    _exe(os.path.join(other, "BEService_x64.exe"), 10)
+    assert games.anticheat_in([other]) == "BattlEye"
+
+
+def test_no_anticheat(tmp_path):
+    root = str(tmp_path / "FF7")
+    _exe(os.path.join(root, "End", "Binaries", "Win64", "ff7rebirth_.exe"), 10)
+    assert games.anticheat_in([root, str(tmp_path / "missing")]) == ""

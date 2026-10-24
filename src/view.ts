@@ -14,6 +14,7 @@ export type Game = {
   frame_gen: boolean;
   exe_folder: string | null;
   warning: string;
+  anticheat: string;
 };
 
 export const MODEL_LABELS: Record<Model, string> = { lite: 'Lite', standard: 'Standard', auto: 'Auto' };
@@ -35,4 +36,12 @@ export function statusLine(g: Pick<Game, 'status' | 'model' | 'frame_gen'>): str
   if (g.status === 'not_installed') return 'Not installed';
   if (g.status === 'needs_reinstall') return 'Needs reinstall';
   return `${MODEL_LABELS[g.model]}, frame gen ${g.frame_gen ? 'on' : 'off'}`;
+}
+
+export const ONLINE_NOTE =
+  "Don't use OptiScaler in online games: anti-cheat can ban accounts that use it, even when Clarity shows no warning.";
+
+export function anticheatLine(name: string): string {
+  if (!name) return '';
+  return `This game uses ${name}. OptiScaler can get your account banned in online play. Only install it if you play this game offline.`;
 }

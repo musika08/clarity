@@ -52,7 +52,7 @@ def test_overview_rows(env):
     assert o["amd"] == {"found": True, "version": "2.4.0.4370", "source": "auto", "message": ""}
     assert o["games"] == [{"id": "steam:1245620", "name": "Elden Ring", "source": "steam", "status": "not_installed",
                            "model": "lite", "frame_gen": False, "exe_folder": os.path.join(steam_game, "Game"),
-                           "warning": ""}]
+                           "warning": "", "anticheat": ""}]
 
 
 def test_game_warning_running_and_dx12(env):
@@ -197,3 +197,35 @@ def test_backend_error_becomes_message(env, monkeypatch):
     assert r["ok"] is False and "disk full" in r["message"]
     r = run(p.get_overview())
     assert r["ok"] is True
+
+
+def _with_eac(steam_game):
+    _w(os.path.join(steam_game, "EasyAntiCheat", "EasyAntiCheat_EOS_Setup.exe"), b"x")
+
+
+def test_anticheat_shown_and_install_needs_confirm(env):
+    p, _state, steam_game, _tmp = env
+    _with_eac(steam_game)
+    row = run(p.get_overview())["games"][0]
+    assert row["anticheat"] == "Easy Anti-Cheat"
+    before = sorted(os.listdir(os.path.join(steam_game, "Game")))
+    r = run(p.install_game("steam:1245620"))
+    assert r == {"ok": False, "needs_confirm": True, "message": main.ANTICHEAT.format(name="Easy Anti-Cheat")}
+    assert sorted(os.listdir(os.path.join(steam_game, "Game"))) == before
+    assert run(p.install_game("steam:1245620", True))["ok"]
+
+
+def test_no_anticheat_installs_without_confirm(env):
+    p, *_ = env
+    assert run(p.get_overview())["games"][0]["anticheat"] == ""
+    assert run(p.install_game("steam:1245620"))["ok"]
+
+
+def test_manual_game_anticheat_found_in_parent_folders(env):
+    p, _state, _steam_game, tmp = env
+    root = str(tmp / "Epic" / "Shooter")
+    folder = os.path.join(root, "Binaries", "Win64")
+    _w(os.path.join(folder, "Shooter.exe"), b"d3d12.dll")
+    _w(os.path.join(root, "start_protected_game.exe"), b"x")
+    gid = run(p.add_game(folder))["id"]
+    assert run(p.get_game(gid))["game"]["anticheat"] == "Easy Anti-Cheat"

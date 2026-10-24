@@ -66,6 +66,33 @@ def exe_in_folder(folder: str) -> Optional[str]:
     return max(exes, key=_size) if exes else None
 
 
+# Anti-cheat that ships its files with the game (OptiScaler's README: "may trigger anti-cheat software and cause
+# bans"). Anti-cheat built into a game or installed system-wide leaves no such files, so this can only warn, never
+# clear a game.
+_AC_DIRS = {"easyanticheat": "Easy Anti-Cheat", "easyanticheat_eos": "Easy Anti-Cheat", "battleye": "BattlEye"}
+_AC_FILES = (("start_protected_game.exe", "Easy Anti-Cheat"), ("easyanticheat*.exe", "Easy Anti-Cheat"),
+             ("easyanticheat*.dll", "Easy Anti-Cheat"), ("beservice*.exe", "BattlEye"), ("beclient*.dll", "BattlEye"))
+AC_DEPTH = 4
+
+
+def anticheat_in(folders: list[str]) -> str:
+    """The anti-cheat found in any of the folders (searched AC_DEPTH levels down), or ''."""
+    for top in folders:
+        base_depth = top.rstrip("\\").count(os.sep)
+        for root, dirs, files in os.walk(top):
+            for d in dirs:
+                if d.lower() in _AC_DIRS:
+                    return _AC_DIRS[d.lower()]
+            for f in files:
+                name = f.lower()
+                for pattern, ac in _AC_FILES:
+                    if fnmatch.fnmatch(name, pattern):
+                        return ac
+            if root.rstrip("\\").count(os.sep) - base_depth >= AC_DEPTH - 1:
+                dirs[:] = []
+    return ""
+
+
 def mentions_d3d12(exe: str) -> bool:
     """True when the program's file names d3d12.dll anywhere (any letter case)."""
     tail = b""
