@@ -10,8 +10,10 @@ from dataclasses import dataclass
 from typing import Optional
 
 SKIP_EXE = ("unitycrashhandler*.exe", "*crash*.exe", "*setup*.exe", "vcredist*.exe", "dxsetup*.exe",
-            "unins*.exe", "*launcher*.exe", "ue4prereq*.exe", "*redist*.exe")
-SKIP_DIRS = ("engine", "_commonredist", "redist", "__installer", "directx", "support")
+            "unins*.exe", "*launcher*.exe", "ue4prereq*.exe", "*redist*.exe", "*installer*.exe",
+            "*bootstrapper*.exe", "start_protected_game.exe", "*crossplay*.exe", "*reporter*.exe")
+SKIP_DIRS = ("engine", "_commonredist", "redist", "__installer", "directx", "support", "easyanticheat",
+             "epiconlineservices", "battleye")
 SHIPPING = ("*-win64-shipping.exe", "*-wingdk-shipping.exe")
 CHUNK = 4 * 1024 * 1024
 _MARKER = b"d3d12.dll"
@@ -50,7 +52,8 @@ def find_exe(install_dir: str) -> Optional[ExeChoice]:
     pick = shipping or plain
     if not pick:
         return None
-    exe = max(pick, key=_size)
+    # Largest wins; on equal size the deeper one (a top-level copy is often a small stub or launcher).
+    exe = max(pick, key=lambda p: (_size(p), p.count(os.sep)))
     return ExeChoice(os.path.dirname(exe), exe)
 
 

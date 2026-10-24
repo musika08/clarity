@@ -42,6 +42,28 @@ def test_largest_exe_skips_helpers(tmp_path):
     assert games.find_exe(root) == games.ExeChoice(root, game)
 
 
+def test_space_marine_2_layout(tmp_path):
+    # Real layout seen on the Ally (2026-10-24): Epic's installer is the largest exe.
+    root = str(tmp_path / "Space Marine 2")
+    pc = os.path.join(root, "client_pc", "root", "bin", "pc")
+    _exe(os.path.join(pc, "EpicOnlineServices", "EpicOnlineServicesInstaller.exe"), 13000)
+    _exe(os.path.join(pc, "EpicOnlineServices", "start_epic_crossplay_game.exe"), 9000)
+    _exe(os.path.join(root, "EasyAntiCheat", "EasyAntiCheat_EOS_Setup.exe"), 9500)
+    _exe(os.path.join(root, "start_protected_game.exe"), 9200)
+    _exe(os.path.join(pc, "crash_reporter.exe"), 9100)
+    retail = _exe(os.path.join(pc, "Warhammer 40000 Space Marine 2 - Retail.exe"), 8500)
+    _exe(os.path.join(root, "Warhammer 40000 Space Marine 2.exe"), 300)
+    assert games.find_exe(root) == games.ExeChoice(pc, retail)
+
+
+def test_equal_size_prefers_deeper_exe(tmp_path):
+    # Space Marine 2's test server: a top-level copy and the real one deeper down, same size.
+    root = str(tmp_path / "PTS")
+    _exe(os.path.join(root, "Game.exe"), 100)
+    deep = _exe(os.path.join(root, "client_pc", "root", "bin", "pc", "Game - Retail.exe"), 100)
+    assert games.find_exe(root).exe == deep
+
+
 def test_no_exe_returns_none(tmp_path):
     root = str(tmp_path / "Game")
     os.makedirs(root)
