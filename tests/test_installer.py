@@ -289,3 +289,17 @@ def test_set_choices_on_unwritable_ini_reports(tmp_path, payload, amd, monkeypat
     monkeypatch.setattr(installer, "apply_choices", denied)
     r = installer.set_choices(g, "auto", True)
     assert r.ok is False and "read-only" in r.message
+
+
+def test_status_does_not_rehash_unchanged_files(tmp_path, payload, amd, monkeypatch):
+    g = _game(tmp_path)
+    assert installer.install(g, payload, amd, "lite", False, "build").ok
+    assert installer.status(g) == "installed"
+    real = installer._hash_file
+    calls = []
+    monkeypatch.setattr(installer, "_hash_file", lambda p: (calls.append(p), real(p))[1])
+    assert installer.status(g) == "installed"
+    assert calls == []
+    _w(os.path.join(g, "dxgi.dll"), b"changed by a game update")
+    assert installer.status(g) == "needs_reinstall"
+    assert len(calls) == 1

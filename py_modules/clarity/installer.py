@@ -35,7 +35,7 @@ class Result:
     kept: list[str] = field(default_factory=list)
 
 
-def _sha(path: str) -> Optional[str]:
+def _hash_file(path: str) -> Optional[str]:
     h = hashlib.sha256()
     try:
         with open(path, "rb") as f:
@@ -44,6 +44,25 @@ def _sha(path: str) -> Optional[str]:
     except OSError:
         return None
     return h.hexdigest()
+
+
+# Hashes by (path, size, modified time): the game list checks every installed game's files (about 200 MB each) on
+# each refresh, so an unchanged file is hashed once per Decky run. Any write changes size or time and re-hashes.
+_SHA_CACHE: dict[tuple, str] = {}
+
+
+def _sha(path: str) -> Optional[str]:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = (os.path.normcase(os.path.abspath(path)), st.st_size, st.st_mtime_ns)
+    if key not in _SHA_CACHE:
+        digest = _hash_file(path)
+        if digest is None:
+            return None
+        _SHA_CACHE[key] = digest
+    return _SHA_CACHE[key]
 
 
 def _writable(path: str) -> None:
