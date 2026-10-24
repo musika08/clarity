@@ -1,0 +1,186 @@
+import hashlib
+import os
+import stat
+
+import pytest
+
+from clarity import installer
+from clarity.amdfiles import DX_NAME, VK_NAME, AmdPair
+
+INI = "[FSR]\nFsr4Model=auto\nFsr4GpuSupport=auto\n[Upscalers]\nDx12Upscaler=auto\n[FrameGen]\nEnabled=auto\n"
+
+
+def _w(path, data: bytes):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+@pytest.fixture
+def payload(tmp_path):
+    p = str(tmp_path / "payload")
+    _w(os.path.join(p, "OptiScaler.dll"), b"opti")
+    _w(os.path.join(p, "OptiScaler.ini"), INI.encode())
+    _w(os.path.join(p, "OptiScaler", "libxess.dll"), b"xess-new")
+    _w(os.path.join(p, "OptiScaler", "D3D12_OptiScaler", "D3D12Core.dll"), b"core")
+    _w(os.path.join(p, "Licenses", "XeSS_LICENSE.txt"), b"lic")
+    _w(os.path.join(p, "BUILD.txt"), b"a\nb\nbuild\n")
+    return p
+
+
+@pytest.fixture
+def amd(tmp_path):
+    f = str(tmp_path / "amd")
+    _w(os.path.join(f, DX_NAME), b"dx-new")
+    _w(os.path.join(f, VK_NAME), b"vk-new")
+    return AmdPair(f, "2.4.0.4370")
+
+
+def _listing(folder):
+    out = {}
+    for root, dirs, files in os.walk(folder):
+        for d in dirs:
+            out[os.path.relpath(os.path.join(root, d), folder) + "\\"] = None
+        for f in files:
+            p = os.path.join(root, f)
+            with open(p, "rb") as fh:
+                ro = not os.stat(p).st_mode & stat.S_IWRITE
+                out[os.path.relpath(p, folder)] = (hashlib.sha256(fh.read()).hexdigest(), ro)
+    return out
+
+
+def _game(tmp_path, name="Game"):
+    g = str(tmp_path / name)
+    _w(os.path.join(g, "Game.exe"), b"exe")
+    return g
+
+
+def test_install_then_remove_restores_exactly(tmp_path, payload, amd):
+    g = _game(tmp_path)
+    _w(os.path.join(g, "OptiScaler", "libxess.dll"), b"game-own-xess")
+    _w(os.path.join(g, DX_NAME), b"game-own-dx")
+    before = _listing(g)
+    r = installer.install(g, payload, amd, "lite", True, "build")
+    assert r.ok, r.message
+    assert open(os.path.join(g, "dxgi.dll"), "rb").read() == b"opti"
+    assert open(os.path.join(g, "OptiScaler", "libxess.dll"), "rb").read() == b"xess-new"
+    assert open(os.path.join(g, VK_NAME), "rb").read() == b"vk-new"
+    assert b"Fsr4Model=3" in open(os.path.join(g, "OptiScaler.ini"), "rb").read()
+    assert installer.status(g) == "installed"
+    r = installer.remove(g)
+    assert r.ok and r.kept == []
+    assert _listing(g) == before
+    assert installer.status(g) == "not_installed"
+
+
+def test_proxy_falls_back_when_dxgi_exists(tmp_path, payload, amd):
+    g = _game(tmp_path)
+    _w(os.path.join(g, "dxgi.dll"), b"game-dxgi")
+    r = installer.install(g, payload, amd, "auto", False, "build")
+    assert r.ok
+    assert open(os.path.join(g, "winmm.dll"), "rb").read() == b"opti"
+    assert open(os.path.join(g, "dxgi.dll"), "rb").read() == b"game-dxgi"
+
+
+def test_all_proxy_names_taken(tmp_path, payload, amd):
+    g = _game(tmp_path)
+    for n in installer.PROXY_NAMES:
+        _w(os.path.join(g, n), b"taken")
+    before = _listing(g)
+    r = installer.install(g, payload, amd, "auto", False, "build")
+    assert not r.ok and "dxgi.dll" in r.message
+    assert _listing(g) == before
+
+
+def test_refuses_hand_installed_optiscaler(tmp_path, payload, amd):
+    g = _game(tmp_path)
+    _w(os.path.join(g, "OptiScaler.ini"), b"[FSR]\n")
+    before = _listing(g)
+    r = installer.install(g, payload, amd, "lite", False, "build")
+    assert not r.ok
+    assert r.message == "OptiScaler is already installed in this game by something else. Remove it first, then try again."
+    assert _listing(g) == before
+
+
+def test_refuses_second_install(tmp_path, payload, amd):
+    g = _game(tmp_path)
+    assert installer.install(g, payload, amd, "lite", False, "build").ok
+    r = installer.install(g, payload, amd, "lite", False, "build")
+    assert (r.ok, r.message) == (False, "Already installed.")
+
+
+def test_game_update_then_status_and_remove(tmp_path, payload, amd):
+    g = _game(tmp_path)
+    assert installer.install(g, payload, amd, "lite", False, "build").ok
+    _w(os.path.join(g, "dxgi.dll"), b"updated-by-game")
+    os.remove(os.path.join(g, "OptiScaler.ini"))
+    assert installer.status(g) == "needs_reinstall"
+    r = installer.remove(g)
+    assert r.ok
+    assert r.kept == ["dxgi.dll"]
+    assert open(os.path.join(g, "dxgi.dll"), "rb").read() == b"updated-by-game"
+    assert not os.path.exists(os.path.join(g, "OptiScaler"))
+    assert not os.path.exists(os.path.join(g, ".clarity"))
+
+
+def test_rollback_on_copy_failure(tmp_path, payload, amd, monkeypatch):
+    g = _game(tmp_path)
+    _w(os.path.join(g, DX_NAME), b"game-own-dx")
+    before = _listing(g)
+    real = installer._copy
+    calls = []
+
+    def flaky(src, dst):
+        calls.append(dst)
+        if len(calls) == 4:
+            raise OSError("disk full")
+        real(src, dst)
+
+    monkeypatch.setattr(installer, "_copy", flaky)
+    r = installer.install(g, payload, amd, "lite", False, "build")
+    assert not r.ok and "disk full" in r.message
+    assert _listing(g) == before
+
+
+def test_rollback_when_ini_edit_fails(tmp_path, payload, amd, monkeypatch):
+    g = _game(tmp_path)
+    before = _listing(g)
+
+    def boom(*a):
+        raise ValueError("bad ini")
+
+    monkeypatch.setattr(installer, "apply_choices", boom)
+    r = installer.install(g, payload, amd, "lite", False, "build")
+    assert not r.ok
+    assert _listing(g) == before
+
+
+def test_unicode_and_readonly_paths(tmp_path, payload, amd):
+    g = _game(tmp_path, "Tom Clancy's™ ゲーム")
+    ro = os.path.join(g, DX_NAME)
+    _w(ro, b"game-own-dx")
+    os.chmod(ro, stat.S_IREAD)
+    before = _listing(g)
+    assert installer.install(g, payload, amd, "standard", True, "build").ok
+    assert open(ro, "rb").read() == b"dx-new"
+    assert installer.remove(g).ok
+    assert _listing(g) == before
+    os.chmod(ro, stat.S_IWRITE | stat.S_IREAD)
+
+
+def test_set_choices_requires_install(tmp_path, payload, amd):
+    g = _game(tmp_path)
+    r = installer.set_choices(g, "lite", True)
+    assert (r.ok, r.message) == (False, "OptiScaler is not installed in this game.")
+    assert installer.install(g, payload, amd, "auto", False, "build").ok
+    assert installer.set_choices(g, "lite", True).ok
+    data = open(os.path.join(g, "OptiScaler.ini"), "rb").read()
+    assert b"Fsr4Model=3" in data and b"Enabled=true" in data
+    assert installer.status(g) == "installed"
+
+
+def test_unreadable_receipt_is_needs_reinstall(tmp_path, payload, amd):
+    g = _game(tmp_path)
+    assert installer.install(g, payload, amd, "auto", False, "build").ok
+    _w(os.path.join(g, ".clarity", "receipt.json"), b"{broken")
+    assert installer.status(g) == "needs_reinstall"
