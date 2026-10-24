@@ -1,0 +1,282 @@
+import asyncio
+import hashlib
+import os
+import sys
+
+import decky  # type: ignore
+
+# The loader appends py_modules to sys.path; older Windows builds did not, so make sure.
+PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
+_PY_MODULES = os.path.join(PLUGIN_DIR, "py_modules")
+if _PY_MODULES not in sys.path:
+    sys.path.append(_PY_MODULES)
+
+from clarity import amdfiles, games, installer, procs, steam  # noqa: E402
+from clarity.ini import MODELS  # noqa: E402
+from clarity.settings import AMD_SOURCES, Settings, game_defaults  # noqa: E402
+
+RUNNING = "Close the game first"
+NOT_DX12 = "This game may not be DirectX 12"
+NO_EXE = "Couldn't find this game's program. Use Change to pick the folder with its .exe."
+GONE = "That game is no longer in the list."
+INSTALLED_FIRST = "Remove OptiScaler from this game first."
+
+
+def settings_path() -> str:
+    return os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "clarity.json")
+
+
+def payload_dir() -> str:
+    return os.path.join(PLUGIN_DIR, "bin", "optiscaler")
+
+
+def _fail(message: str) -> dict:
+    return {"ok": False, "message": message}
+
+
+def _ok(message: str = "", **extra) -> dict:
+    return {"ok": True, "message": message, **extra}
+
+
+def _steam_games() -> list:
+    root = steam.find_steam_root()
+    return steam.installed_games(root) if root else []
+
+
+def _manual_id(folder: str) -> str:
+    return "manual:" + hashlib.sha1(os.path.normcase(os.path.normpath(folder)).encode("utf-8")).hexdigest()[:12]
+
+
+class Plugin:
+    def __init__(self) -> None:
+        self.settings = None
+        self._payload = ""
+        self._steam_games = _steam_games
+        self._process_paths = procs.process_paths
+        self._find_pair = amdfiles.find_pair
+        self._amd = None                 # (AmdPair | None, reason), refreshed on demand
+        self._exe_cache: dict[str, object] = {}   # install dir -> ExeChoice | None
+        self._dx12_cache: dict[tuple, bool] = {}  # (exe, size, mtime) -> mentions d3d12
+
+    def _attach(self, settings, payload, steam_games=None, process_paths=None, find_pair=None) -> None:
+        self.settings, self._payload = settings, payload
+        if steam_games:
+            self._steam_games = steam_games
+        if process_paths:
+            self._process_paths = process_paths
+        if find_pair:
+            self._find_pair = find_pair
+
+    async def _main(self) -> None:
+        s = Settings(settings_path())
+        await asyncio.to_thread(s.load)
+        self._attach(s, payload_dir())
+        decky.logger.info("Clarity started")
+
+    async def _unload(self) -> None:
+        pass
+
+    # ---- helpers (run in a thread) ----
+
+    def _build(self) -> str:
+        try:
+            with open(os.path.join(self._payload, "BUILD.txt"), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            return lines[2] if len(lines) > 2 else ""
+        except OSError:
+            return ""
+
+    def _amd_pair(self, refresh: bool = False):
+        if self._amd is None or refresh:
+            self._amd = self._find_pair(self.settings.amd_source, self.settings.amd_folder)
+        return self._amd
+
+    def _entries(self) -> list[tuple[str, str, dict, str]]:
+        """(id, source, settings entry, install dir or '') for Steam games then hand-added ones."""
+        out = []
+        for g in self._steam_games():
+            gid = f"steam:{g.appid}"
+            entry = {**game_defaults(), **self.settings.games.get(gid, {}), "name": g.name}
+            out.append((gid, "steam", entry, g.install_dir))
+        manual = [(k, v) for k, v in self.settings.games.items() if k.startswith("manual:")]
+        for gid, entry in sorted(manual, key=lambda kv: kv[1]["name"].casefold()):
+            out.append((gid, "manual", {**game_defaults(), **entry}, ""))
+        return out
+
+    def _exe(self, entry: dict, install_dir: str):
+        if entry.get("exe_folder"):
+            return games.ExeChoice(entry["exe_folder"], entry.get("exe") or games.exe_in_folder(entry["exe_folder"]) or "")
+        if install_dir not in self._exe_cache:
+            self._exe_cache[install_dir] = games.find_exe(install_dir)
+        return self._exe_cache[install_dir]
+
+    def _dx12(self, exe: str) -> bool:
+        try:
+            st = os.stat(exe)
+        except OSError:
+            return True
+        key = (exe, st.st_size, st.st_mtime)
+        if key not in self._dx12_cache:
+            self._dx12_cache[key] = games.mentions_d3d12(exe)
+        return self._dx12_cache[key]
+
+    def _row(self, gid, source, entry, install_dir, running_paths, check_dx12: bool) -> dict:
+        choice = self._exe(entry, install_dir)
+        folder = choice.folder if choice else None
+        status = installer.status(folder) if folder else "not_installed"
+        warning = ""
+        if not folder:
+            warning = NO_EXE
+        elif procs.running_in(folder, running_paths):
+            warning = RUNNING
+        elif check_dx12 and choice.exe and not self._dx12(choice.exe):
+            warning = NOT_DX12
+        return {"id": gid, "name": entry["name"], "source": source, "status": status, "model": entry["model"],
+                "frame_gen": entry["frame_gen"], "exe_folder": folder, "warning": warning}
+
+    def _find(self, gid: str):
+        for e in self._entries():
+            if e[0] == gid:
+                return e
+        return None
+
+    def _store(self, gid: str, entry: dict) -> None:
+        self.settings.games[gid] = {k: entry[k] for k in game_defaults()}
+        self.settings.save()
+
+    def _folder_for_change(self, gid: str):
+        """(id, source, entry, install dir, exe folder) or a failure dict when the game is missing or running."""
+        e = self._find(gid)
+        if e is None:
+            return _fail(GONE)
+        choice = self._exe(e[2], e[3])
+        if not choice:
+            return _fail(NO_EXE)
+        if procs.running_in(choice.folder, self._process_paths()):
+            return _fail(RUNNING)
+        return (*e, choice.folder)
+
+    # ---- callable methods ----
+
+    async def get_overview(self) -> dict:
+        def work():
+            pair, why = self._amd_pair()
+            running = self._process_paths()
+            rows = [self._row(*e, running, check_dx12=False) for e in self._entries()]
+            amd = {"found": pair is not None, "version": pair.version if pair else "",
+                   "source": self.settings.amd_source, "message": why}
+            return _ok(amd=amd, build=self._build(), amd_folder=self.settings.amd_folder, games=rows)
+        return await asyncio.to_thread(work)
+
+    async def get_game(self, gid) -> dict:
+        def work():
+            e = self._find(gid)
+            if e is None:
+                return _fail(GONE)
+            return _ok(game=self._row(*e, self._process_paths(), check_dx12=True))
+        return await asyncio.to_thread(work)
+
+    async def install_game(self, gid) -> dict:
+        def work():
+            got = self._folder_for_change(gid)
+            if isinstance(got, dict):
+                return got
+            _gid, _src, entry, _dir, folder = got
+            pair, why = self._amd_pair(refresh=True)
+            if pair is None:
+                return _fail(why)
+            r = installer.install(folder, self._payload, pair, entry["model"], entry["frame_gen"], self._build())
+            return {"ok": r.ok, "message": r.message}
+        return await asyncio.to_thread(work)
+
+    async def remove_game(self, gid) -> dict:
+        def work():
+            got = self._folder_for_change(gid)
+            if isinstance(got, dict):
+                return got
+            r = installer.remove(got[4])
+            return {"ok": r.ok, "message": r.message}
+        return await asyncio.to_thread(work)
+
+    async def _set_choice(self, gid, key, value) -> dict:
+        def work():
+            got = self._folder_for_change(gid)
+            if isinstance(got, dict):
+                return got
+            gid_, _src, entry, _dir, folder = got
+            entry[key] = value
+            self._store(gid_, entry)
+            if installer.status(folder) == "not_installed":
+                return _ok("Saved. It applies when you install OptiScaler in this game.")
+            r = installer.set_choices(folder, entry["model"], entry["frame_gen"])
+            return {"ok": r.ok, "message": r.message}
+        return await asyncio.to_thread(work)
+
+    async def set_model(self, gid, model) -> dict:
+        if model not in MODELS:
+            return _fail(f"Unknown FSR 4 model: {model}")
+        return await self._set_choice(gid, "model", model)
+
+    async def set_frame_gen(self, gid, on) -> dict:
+        if not isinstance(on, bool):
+            return _fail("Frame generation must be on or off.")
+        return await self._set_choice(gid, "frame_gen", on)
+
+    async def set_exe_folder(self, gid, folder) -> dict:
+        def work():
+            e = self._find(gid)
+            if e is None:
+                return _fail(GONE)
+            current = self._exe(e[2], e[3])
+            if current and installer.status(current.folder) != "not_installed":
+                return _fail(INSTALLED_FIRST)
+            exe = games.exe_in_folder(folder) if isinstance(folder, str) else None
+            if not exe:
+                return _fail("No game program (.exe) in that folder.")
+            entry = e[2]
+            entry["exe_folder"], entry["exe"] = folder, exe
+            self._store(gid, entry)
+            return _ok("Game folder changed.")
+        return await asyncio.to_thread(work)
+
+    async def add_game(self, folder) -> dict:
+        def work():
+            exe = games.exe_in_folder(folder) if isinstance(folder, str) else None
+            if not exe:
+                return _fail("No game program (.exe) in that folder.")
+            gid = _manual_id(folder)
+            if gid in self.settings.games:
+                return _fail("That game is already in the list.")
+            name = os.path.splitext(os.path.basename(exe))[0]
+            self._store(gid, {**game_defaults(), "name": name, "exe_folder": folder, "exe": exe})
+            return _ok(f"Added {name}.", id=gid)
+        return await asyncio.to_thread(work)
+
+    async def forget_game(self, gid) -> dict:
+        def work():
+            if isinstance(gid, str) and gid.startswith("steam:"):
+                return _fail("Steam games can't be removed from the list.")
+            entry = self.settings.games.get(gid)
+            if entry is None or not str(gid).startswith("manual:"):
+                return _fail(GONE)
+            if entry.get("exe_folder") and installer.status(entry["exe_folder"]) != "not_installed":
+                return _fail(INSTALLED_FIRST)
+            del self.settings.games[gid]
+            self.settings.save()
+            return _ok("Removed from the list.")
+        return await asyncio.to_thread(work)
+
+    async def set_amd_source(self, source, folder=None) -> dict:
+        if source not in AMD_SOURCES:
+            return _fail(f"Unknown AMD files source: {source}")
+        if source == "folder" and folder is not None and not isinstance(folder, str):
+            return _fail("Pick a folder.")
+
+        def work():
+            self.settings.amd_source = source
+            if folder:
+                self.settings.amd_folder = folder
+            self.settings.save()
+            pair, why = self._amd_pair(refresh=True)
+            return _ok(f"AMD FSR 4 files: found ({pair.version})" if pair else why)
+        return await asyncio.to_thread(work)
