@@ -1,9 +1,9 @@
 import { callable, definePlugin, openFilePicker, toaster } from '@decky/api';
-import { ButtonItem, Focusable, PanelSection, PanelSectionRow, ToggleField, staticClasses } from '@decky/ui';
+import { ButtonItem, Focusable, Navigation, PanelSection, PanelSectionRow, ToggleField, staticClasses } from '@decky/ui';
 import { useEffect, useRef, useState } from 'react';
 import { FaCheck, FaEye } from 'react-icons/fa';
 import { PickerOption, choose, focusIndex, pressCancel, pressRow, rowValue } from './picker';
-import { Amd, Game, MODEL_OPTIONS, Model, ONLINE_NOTE, amdLine, anticheatLine, statusLine } from './view';
+import { Amd, Game, MODEL_OPTIONS, Model, ONLINE_NOTE, SUPPORT_LABEL, SUPPORT_URL, amdLine, anticheatLine, statusLine } from './view';
 
 type Reply = { ok: boolean; message: string };
 type Overview = Reply & { amd: Amd; build: string; amd_folder: string; games: Game[] };
@@ -383,6 +383,13 @@ function Content() {
           </ButtonItem>
         </PanelSectionRow>
         <Note text={'Packed OptiScaler: ' + (overview.build || 'missing')} color="#8b929a" />
+      </PanelSection>
+      <PanelSection>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={() => Navigation.NavigateToExternalWeb(SUPPORT_URL)}>
+            {SUPPORT_LABEL}
+          </ButtonItem>
+        </PanelSectionRow>
       </PanelSection>
     </>
   );

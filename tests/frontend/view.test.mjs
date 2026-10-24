@@ -31,3 +31,10 @@ test('anti-cheat warning text', () => {
   assert.equal(anticheatLine(''), '');
   assert.equal(ONLINE_NOTE, "Don't use OptiScaler in online games: anti-cheat can ban accounts that use it, even when Clarity shows no warning.");
 });
+
+import { SUPPORT_URL, SUPPORT_LABEL } from '../../src/view.ts';
+
+test('support link', () => {
+  assert.equal(SUPPORT_URL, 'https://ko-fi.com/musika');
+  assert.equal(SUPPORT_LABEL, 'Support Musika on Ko-fi');
+});

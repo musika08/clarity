@@ -45,3 +45,6 @@ export function anticheatLine(name: string): string {
   if (!name) return '';
   return `This game uses ${name}. OptiScaler can get your account banned in online play. Only install it if you play this game offline.`;
 }
+
+export const SUPPORT_URL = 'https://ko-fi.com/musika';
+export const SUPPORT_LABEL = 'Support Musika on Ko-fi';

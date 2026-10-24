@@ -28,6 +28,10 @@ change them while playing.
 Current limits: DirectX 12 games only (others show a warning); no Xbox app / Game Pass games (Windows locks their
 folders); OptiScaler updates come with new Clarity releases.
 
+## Support
+
+If Clarity is useful to you, you can support its development on Ko-fi: https://ko-fi.com/musika
+
 ## Build
 
 ```
@@ -54,7 +58,7 @@ LICENSE
 THIRD-PARTY-NOTICES.md
 ```
 
-Download size: `clarity-0.1.0.zip` is 125.7 MB.
+Download size: about 126 MB (OptiScaler's files are most of it).
 
 ## Tests
 
