@@ -171,6 +171,9 @@ online games. On the Ally only Space Marine 2 is detected (Darktide and Dota 2 s
 
 - Source link: resolved. OptiScaler.dll's version resource reads `10.0.0-dev (fa44a4a8) (20261022_022839)`; commit
   fa44a4a8353fa2efc4e22dc5da4260515606d717 is linked in `THIRD-PARTY-NOTICES.md`.
-- Where OptiScaler v10 looks for `amdvkffx64.dll` (game folder vs `OptiScaler\`): checked on the Ally (open).
+- Where OptiScaler v10 looks for `amdvkffx64.dll`: resolved on the Ally (2026-10-24). With both AMD files in the exe
+  folder, FF7 Rebirth ran FSR 4 "INT8 Lite" (OptiScaler menu), frame gen showed "FSR-FG 2x" at ~116 FPS, and Remove
+  left only the game's own files. OptiScaler rewrites OptiScaler.ini at run time as `Key = value`; Clarity keeps
+  the spacing and tracks the ini by name.
 - Plugin download size: resolved, `clarity-0.1.0.zip` is 125.7 MB (above the 60 to 100 MB estimate; OptiScaler's
   DLLs compress poorly).
