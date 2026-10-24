@@ -81,7 +81,11 @@ def installed_games(steam_root: str) -> list[SteamGame]:
                 continue
             if appid in SKIP_APPIDS or name.startswith(SKIP_PREFIXES):
                 continue
-            folder = os.path.join(apps, "common", installdir)
+            common = os.path.join(apps, "common")
+            folder = os.path.normpath(os.path.join(common, installdir))
+            # installdir is a plain folder name; anything that leads outside steamapps\common is ignored.
+            if os.path.isabs(installdir) or os.path.dirname(folder).lower() != os.path.normpath(common).lower():
+                continue
             if os.path.isdir(folder):
                 games.append(SteamGame(appid, name, folder))
     return sorted(games, key=lambda g: g.name.casefold())

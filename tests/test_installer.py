@@ -184,3 +184,45 @@ def test_unreadable_receipt_is_needs_reinstall(tmp_path, payload, amd):
     assert installer.install(g, payload, amd, "auto", False, "build").ok
     _w(os.path.join(g, ".clarity", "receipt.json"), b"{broken")
     assert installer.status(g) == "needs_reinstall"
+
+
+def _plant_receipt(g, receipt):
+    import json as _json
+    _w(os.path.join(g, ".clarity", "receipt.json"), _json.dumps(receipt).encode())
+
+
+def test_receipt_absolute_path_rejected(tmp_path):
+    # A receipt planted by something else must not let the elevated backend write or delete outside the game.
+    g = _game(tmp_path)
+    outside = str(tmp_path / "outside.dll")
+    _w(outside, b"system file")
+    _w(os.path.join(g, "evil.dll"), b"evil")
+    _plant_receipt(g, {"clarity": 1, "proxy": "dxgi.dll", "dirs": [],
+                       "added": [{"path": outside, "sha256": hashlib.sha256(b"system file").hexdigest()}],
+                       "replaced": [{"path": outside, "backup": "evil.dll", "sha256": None}]})
+    assert installer.status(g) == "needs_reinstall"
+    r = installer.remove(g)
+    assert not r.ok
+    assert open(outside, "rb").read() == b"system file"
+
+
+def test_receipt_dotdot_paths_rejected(tmp_path):
+    g = _game(tmp_path)
+    sibling = str(tmp_path / "Sibling")
+    os.makedirs(sibling)
+    _plant_receipt(g, {"clarity": 1, "proxy": "dxgi.dll", "added": [], "replaced": [],
+                       "dirs": [os.path.join("..", "Sibling")]})
+    assert not installer.remove(g).ok
+    assert os.path.isdir(sibling)
+    _plant_receipt(g, {"clarity": 1, "proxy": "dxgi.dll", "dirs": [], "added": [],
+                       "replaced": [{"path": "a.dll", "backup": os.path.join("..", "..", "x.dll"), "sha256": None}]})
+    assert installer.status(g) == "needs_reinstall"
+
+
+def test_receipt_wrong_shape_does_not_raise(tmp_path):
+    g = _game(tmp_path)
+    for bad in ({"added": ["dxgi.dll"], "replaced": []}, {"added": [{"sha256": None}], "replaced": []},
+                {"added": [], "replaced": "x"}, ["not", "a", "dict"]):
+        _plant_receipt(g, bad)
+        assert installer.status(g) == "needs_reinstall"
+        assert installer.remove(g).ok is False

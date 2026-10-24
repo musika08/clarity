@@ -93,3 +93,15 @@ def test_find_steam_root_reads_registry(monkeypatch):
     assert steam.find_steam_root() == "c:\\program files (x86)\\steam"
     monkeypatch.setattr(steam, "_read_steam_path", lambda: None)
     assert steam.find_steam_root() is None
+
+
+def test_absolute_installdir_skipped(tmp_path):
+    root = str(tmp_path / "Steam")
+    _libraryfolders(root, [root])
+    elsewhere = str(tmp_path / "Elsewhere")
+    os.makedirs(elsewhere)
+    _manifest(root, "1", "Sneaky", elsewhere.replace("\\", "\\\\"), make_folder=False)
+    _manifest(root, "2", "Dots", os.path.join("..", "..", "x").replace(os.sep, os.sep * 2), make_folder=False)
+    os.makedirs(os.path.join(root, "steamapps", "common", "..", "..", "x"), exist_ok=True)
+    _manifest(root, "3", "Fine", "Fine")
+    assert [g.name for g in steam.installed_games(root)] == ["Fine"]

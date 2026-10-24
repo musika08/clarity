@@ -64,13 +64,43 @@ def _rmtree(path: str) -> None:
         shutil.rmtree(path, onexc=lambda fn, p, e: (_writable(p), fn(p)))
 
 
+def _inside(base: str, rel) -> bool:
+    """True when rel is a relative path that stays inside base (no drive, no root, no .. escape)."""
+    if not isinstance(rel, str) or not rel or os.path.isabs(rel) or os.path.splitdrive(rel)[0]:
+        return False
+    base = os.path.normcase(os.path.normpath(base))
+    full = os.path.normcase(os.path.normpath(os.path.join(base, rel)))
+    return full.startswith(base.rstrip("\\") + "\\")
+
+
+def _valid_receipt(exe_folder: str, data) -> bool:
+    """The receipt is trusted by the elevated backend, so every path in it must stay inside the game folder."""
+    if not isinstance(data, dict):
+        return False
+    added, replaced, dirs = data.get("added"), data.get("replaced"), data.get("dirs", [])
+    if not (isinstance(added, list) and isinstance(replaced, list) and isinstance(dirs, list)):
+        return False
+    backups = os.path.join(exe_folder, BACKUP)
+    for entry in added + replaced:
+        if not isinstance(entry, dict) or not _inside(exe_folder, entry.get("path")):
+            return False
+        if entry.get("sha256") is not None and not isinstance(entry["sha256"], str):
+            return False
+    for entry in replaced:
+        backup = entry.get("backup")
+        if not _inside(exe_folder, backup) or not _inside(backups, os.path.relpath(
+                os.path.join(exe_folder, backup), backups)):
+            return False
+    return all(_inside(exe_folder, d) for d in dirs)
+
+
 def _read_receipt(exe_folder: str) -> Optional[dict]:
     try:
         with open(os.path.join(exe_folder, RECEIPT), encoding="utf-8") as f:
             data = json.load(f)
-        return data if isinstance(data, dict) and isinstance(data.get("added"), list) else None
     except (OSError, ValueError):
         return None
+    return data if _valid_receipt(exe_folder, data) else None
 
 
 def _targets(payload_dir: str, amd: AmdPair, proxy: str) -> list[tuple[str, str]]:
