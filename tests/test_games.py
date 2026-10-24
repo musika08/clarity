@@ -1,0 +1,79 @@
+import os
+import sys
+
+from clarity import games, procs
+
+
+def _exe(path, size):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(b"\0" * size)
+    return path
+
+
+def test_unreal_shipping_wins(tmp_path):
+    root = str(tmp_path / "Game")
+    _exe(os.path.join(root, "Engine", "Binaries", "Win64", "CrashReportClient.exe"), 5000)
+    shipping = _exe(os.path.join(root, "Game", "Binaries", "Win64", "Game-Win64-Shipping.exe"), 3000)
+    _exe(os.path.join(root, "Game.exe"), 4000)
+    assert games.find_exe(root) == games.ExeChoice(os.path.dirname(shipping), shipping)
+
+
+def test_wingdk_shipping_found(tmp_path):
+    root = str(tmp_path / "Game")
+    shipping = _exe(os.path.join(root, "P", "Binaries", "WinGDK", "P-WinGDK-Shipping.exe"), 10)
+    assert games.find_exe(root).exe == shipping
+
+
+def test_shipping_inside_engine_ignored(tmp_path):
+    root = str(tmp_path / "Game")
+    _exe(os.path.join(root, "Engine", "Binaries", "Win64", "X-Win64-Shipping.exe"), 10)
+    plain = _exe(os.path.join(root, "bin", "x64", "Game.exe"), 5)
+    assert games.find_exe(root).exe == plain
+
+
+def test_largest_exe_skips_helpers(tmp_path):
+    root = str(tmp_path / "Game")
+    _exe(os.path.join(root, "UnityCrashHandler64.exe"), 9000)
+    _exe(os.path.join(root, "GameLauncher.exe"), 8000)
+    _exe(os.path.join(root, "_CommonRedist", "big.exe"), 9999)
+    _exe(os.path.join(root, "unins000.exe"), 7000)
+    game = _exe(os.path.join(root, "Game.exe"), 1000)
+    assert games.find_exe(root) == games.ExeChoice(root, game)
+
+
+def test_no_exe_returns_none(tmp_path):
+    root = str(tmp_path / "Game")
+    os.makedirs(root)
+    assert games.find_exe(root) is None
+
+
+def test_exe_in_folder_only_direct(tmp_path):
+    root = str(tmp_path / "Game")
+    _exe(os.path.join(root, "sub", "huge.exe"), 9000)
+    small = _exe(os.path.join(root, "game.exe"), 10)
+    assert games.exe_in_folder(root) == small
+    assert games.exe_in_folder(os.path.join(root, "sub", "none")) is None
+
+
+def test_mentions_d3d12_across_chunk_boundary(tmp_path):
+    p = tmp_path / "a.exe"
+    marker = b"D3D12.DLL"
+    data = b"\0" * (games.CHUNK - 4) + marker + b"\0" * 100
+    p.write_bytes(data)
+    assert games.mentions_d3d12(str(p)) is True
+    q = tmp_path / "b.exe"
+    q.write_bytes(b"\0" * 1000 + b"d3d11.dll")
+    assert games.mentions_d3d12(str(q)) is False
+
+
+def test_running_in_case_insensitive():
+    paths = ["c:\\games\\x\\bin\\game.exe", "C:\\Games\\X2\\a.exe"]
+    assert procs.running_in("C:\\Games\\X", paths) is True
+    assert procs.running_in("C:\\Games\\X", ["C:\\Games\\X2\\a.exe"]) is False
+
+
+def test_process_paths_includes_python():
+    me = os.path.normcase(os.path.realpath(sys.executable))
+    seen = {os.path.normcase(os.path.realpath(p)) for p in procs.process_paths()}
+    assert me in seen
