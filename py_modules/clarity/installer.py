@@ -25,6 +25,7 @@ RECEIPT = os.path.join(CLARITY_DIR, "receipt.json")
 BACKUP = os.path.join(CLARITY_DIR, "backup")
 INI_NAME = "OptiScaler.ini"
 FOREIGN = "OptiScaler is already installed in this game by something else. Remove it first, then try again."
+INTERRUPTED = "A previous install in this game was interrupted. Tap Remove to clean it up, then install again."
 
 
 @dataclass
@@ -62,6 +63,16 @@ def _delete(path: str) -> None:
 def _rmtree(path: str) -> None:
     if os.path.isdir(path):
         shutil.rmtree(path, onexc=lambda fn, p, e: (_writable(p), fn(p)))
+
+
+def _write_receipt(exe_folder: str, receipt: dict) -> None:
+    path = os.path.join(exe_folder, RECEIPT)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(receipt, f, indent=1, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
 
 
 def _inside(base: str, rel) -> bool:
@@ -145,7 +156,8 @@ def _undo(exe_folder: str, added: list, replaced: list, created: list) -> None:
 
 def install(exe_folder: str, payload_dir: str, amd: AmdPair, model: str, frame_gen: bool, build: str) -> Result:
     if os.path.exists(os.path.join(exe_folder, RECEIPT)):
-        return Result(False, "Already installed.")
+        receipt = _read_receipt(exe_folder)
+        return Result(False, INTERRUPTED if receipt is not None and not _complete(receipt) else "Already installed.")
     if os.path.exists(os.path.join(exe_folder, INI_NAME)):
         return Result(False, FOREIGN)
     proxy = next((n for n in PROXY_NAMES if not os.path.exists(os.path.join(exe_folder, n))), None)
@@ -153,8 +165,18 @@ def install(exe_folder: str, payload_dir: str, amd: AmdPair, model: str, frame_g
         return Result(False, "This game already uses all of OptiScaler's file names (" + ", ".join(PROXY_NAMES)
                       + "), so Clarity can't add it.")
     added, replaced, created = [], [], []
+    # The receipt is saved (atomically) before every copy and marked complete at the end, so a power cut or a
+    # killed Decky at any point leaves a record that Remove can undo.
+    receipt = {"clarity": 1, "build": build, "proxy": proxy, "complete": False, "added": added,
+               "replaced": replaced, "dirs": []}
+
+    def save():
+        receipt["dirs"] = [d for d in created if d != CLARITY_DIR]
+        _write_receipt(exe_folder, receipt)
+
     try:
         _makedirs(exe_folder, CLARITY_DIR, created)
+        save()
         for src, rel in _targets(payload_dir, amd, proxy):
             dst = os.path.join(exe_folder, rel)
             _makedirs(exe_folder, os.path.dirname(rel), created)
@@ -167,12 +189,11 @@ def install(exe_folder: str, payload_dir: str, amd: AmdPair, model: str, frame_g
                 _writable(dst)
             else:
                 added.append({"path": rel, "sha256": sha})
+            save()
             _copy(src, dst)
-        receipt = {"clarity": 1, "build": build, "proxy": proxy, "added": added, "replaced": replaced,
-                   "dirs": [d for d in created if d != CLARITY_DIR]}
-        with open(os.path.join(exe_folder, RECEIPT), "w", encoding="utf-8") as f:
-            json.dump(receipt, f, indent=1, ensure_ascii=False)
         apply_choices(os.path.join(exe_folder, INI_NAME), model, frame_gen)
+        receipt["complete"] = True
+        save()
     except Exception as e:  # noqa: BLE001  (any failure is undone and reported)
         try:
             _undo(exe_folder, added, replaced, created)
@@ -181,6 +202,10 @@ def install(exe_folder: str, payload_dir: str, amd: AmdPair, model: str, frame_g
                                  f"Check the game folder: {exe_folder}")
         return Result(False, f"Install failed and was undone: {e}")
     return Result(True, "Installed. Start the game to use it.")
+
+
+def _complete(receipt: dict) -> bool:
+    return receipt.get("complete", True) is True        # receipts without the flag were always written last
 
 
 def _ours(exe_folder: str, entry: dict) -> bool:
@@ -194,7 +219,7 @@ def status(exe_folder: str) -> str:
     if not os.path.exists(os.path.join(exe_folder, RECEIPT)):
         return "not_installed"
     receipt = _read_receipt(exe_folder)
-    if receipt is None:
+    if receipt is None or not _complete(receipt):
         return "needs_reinstall"
     entries = receipt.get("added", []) + receipt.get("replaced", [])
     return "installed" if all(_ours(exe_folder, e) for e in entries) else "needs_reinstall"
@@ -207,19 +232,25 @@ def remove(exe_folder: str) -> Result:
     if receipt is None:
         return Result(False, "Clarity's record of this install can't be read, so nothing was removed. "
                              f"Check {os.path.join(exe_folder, RECEIPT)}.")
+    # An interrupted install's last file may be half-copied, so its hash can't be trusted: everything it lists is
+    # Clarity's (added files did not exist before; replaced ones have a full backup taken before the copy).
+    interrupted = not _complete(receipt)
     kept = []
     for entry in receipt.get("replaced", []):
         dst = os.path.join(exe_folder, entry["path"])
-        if _ours(exe_folder, entry) or not os.path.exists(dst):
+        backup = os.path.join(exe_folder, entry["backup"])
+        if os.path.exists(dst) and _sha(dst) == _sha(backup):
+            continue                                     # already the original (copy never started, or restored)
+        if interrupted or _ours(exe_folder, entry) or not os.path.exists(dst):
             _writable(dst)
-            shutil.copy2(os.path.join(exe_folder, entry["backup"]), dst)
+            shutil.copy2(backup, dst)
         else:
             kept.append(entry["path"])
     for entry in receipt.get("added", []):
         p = os.path.join(exe_folder, entry["path"])
         if not os.path.exists(p):
             continue
-        if _ours(exe_folder, entry):
+        if interrupted or _ours(exe_folder, entry):
             _delete(p)
         else:
             kept.append(entry["path"])

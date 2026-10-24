@@ -226,3 +226,45 @@ def test_receipt_wrong_shape_does_not_raise(tmp_path):
         _plant_receipt(g, bad)
         assert installer.status(g) == "needs_reinstall"
         assert installer.remove(g).ok is False
+
+
+class Killed(BaseException):
+    """Stands in for Decky being killed or the power going: no except Exception block runs."""
+
+
+def _kill_on(monkeypatch, n):
+    real = installer._copy
+    calls = []
+
+    def copy(src, dst):
+        calls.append(dst)
+        if len(calls) == n:
+            raise Killed()
+        real(src, dst)
+
+    monkeypatch.setattr(installer, "_copy", copy)
+
+
+@pytest.mark.parametrize("kill_at", [1, 2, 4])
+def test_killed_mid_install_then_remove_restores(tmp_path, payload, amd, monkeypatch, kill_at):
+    g = _game(tmp_path)
+    _w(os.path.join(g, "OptiScaler", "libxess.dll"), b"game-own-xess")
+    before = _listing(g)
+    _kill_on(monkeypatch, kill_at)
+    with pytest.raises(Killed):
+        installer.install(g, payload, amd, "lite", False, "build")
+    monkeypatch.undo()
+    assert installer.status(g) == "needs_reinstall"
+    r = installer.install(g, payload, amd, "lite", False, "build")
+    assert (r.ok, r.message) == (False, installer.INTERRUPTED)
+    r = installer.remove(g)
+    assert r.ok and r.kept == []
+    assert _listing(g) == before
+    assert installer.install(g, payload, amd, "lite", False, "build").ok
+
+
+def test_receipt_written_atomically(tmp_path, payload, amd, monkeypatch):
+    g = _game(tmp_path)
+    assert installer.install(g, payload, amd, "lite", False, "build").ok
+    leftovers = [f for f in os.listdir(os.path.join(g, ".clarity")) if f != "receipt.json" and f != "backup"]
+    assert leftovers == []
