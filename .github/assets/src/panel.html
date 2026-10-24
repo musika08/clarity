@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --w: 640px; --h: 1120px; }
+  html, body { margin: 0; background: transparent; }
+  body { width: var(--w); height: var(--h); font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif; }
+  .card {
+    position: relative; width: var(--w); height: var(--h); border-radius: 28px; overflow: hidden; box-sizing: border-box;
+    padding: 44px 54px 0;
+    background:
+      radial-gradient(520px 360px at 100% 0%, rgba(56, 189, 248, 0.22), transparent 62%),
+      radial-gradient(520px 420px at 0% 100%, rgba(99, 102, 241, 0.22), transparent 62%),
+      linear-gradient(160deg, #070b14 0%, #0b1324 55%, #0d1a33 100%);
+    box-shadow: inset 0 0 0 1px rgba(148, 197, 255, 0.14);
+  }
+  .label { font-size: 13px; letter-spacing: 0.3em; text-transform: uppercase; color: #7dd3fc; font-weight: 600; margin-bottom: 18px; }
+  .frame {
+    border-radius: 18px 18px 0 0; overflow: hidden; height: calc(var(--h) - 44px - 31px - 18px);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(148, 197, 255, 0.22);
+    /* the panel image fades into the card at the bottom */
+    -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent 100%);
+  }
+  .frame img { display: block; width: 100%; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="label">In Steam's Quick Access menu</div>
+  <div class="frame"><img src="panel-shot.png" alt=""></div>
+</div>
+</body>
+</html>

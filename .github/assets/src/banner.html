@@ -1,0 +1,85 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --w: 1280px; --h: 400px; }
+  html, body { margin: 0; background: transparent; }
+  body { width: var(--w); height: var(--h); font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif; }
+  .card {
+    position: relative; width: var(--w); height: var(--h); border-radius: 28px; overflow: hidden;
+    background:
+      radial-gradient(900px 420px at 88% -10%, rgba(56, 189, 248, 0.30), transparent 60%),
+      radial-gradient(700px 380px at 72% 120%, rgba(99, 102, 241, 0.28), transparent 62%),
+      radial-gradient(520px 300px at 8% 110%, rgba(20, 184, 166, 0.16), transparent 65%),
+      linear-gradient(135deg, #070b14 0%, #0b1324 45%, #0d1a33 100%);
+    box-shadow: inset 0 0 0 1px rgba(148, 197, 255, 0.14);
+  }
+  /* fine grid that fades out to the right */
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(148, 197, 255, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 197, 255, 0.06) 1px, transparent 1px);
+    background-size: 40px 40px;
+    -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0.9), rgba(0,0,0,0.15) 60%, transparent);
+  }
+  .lens { position: absolute; right: 70px; top: 50%; transform: translateY(-50%); }
+  .content { position: absolute; left: 84px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+  .eyebrow {
+    font-size: 15px; letter-spacing: 0.32em; text-transform: uppercase; color: #7dd3fc; font-weight: 600;
+    margin-bottom: 14px;
+  }
+  h1 {
+    margin: 0; font-size: 104px; line-height: 1; font-weight: 650; letter-spacing: -0.035em;
+    background: linear-gradient(180deg, #ffffff 0%, #dbeafe 70%, #a5c8f5 100%);
+    -webkit-background-clip: text; color: transparent;
+  }
+  .tag { margin-top: 18px; font-size: 25px; color: #b6c6dc; font-weight: 400; letter-spacing: -0.005em; }
+  .chips { margin-top: 30px; display: flex; gap: 10px; }
+  .chip {
+    font-size: 14.5px; font-weight: 600; color: #d6e6fb; padding: 8px 14px; border-radius: 999px;
+    background: rgba(148, 197, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(148, 197, 255, 0.20);
+  }
+  .chip b { color: #7dd3fc; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="grid"></div>
+  <svg class="lens" width="300" height="300" viewBox="0 0 300 300" fill="none">
+    <defs>
+      <radialGradient id="core" cx="0.42" cy="0.38" r="0.7">
+        <stop offset="0" stop-color="#e0f2fe" stop-opacity="0.95"/>
+        <stop offset="0.35" stop-color="#7dd3fc" stop-opacity="0.55"/>
+        <stop offset="1" stop-color="#1e3a8a" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#bae6fd" stop-opacity="0.9"/>
+        <stop offset="1" stop-color="#6366f1" stop-opacity="0.35"/>
+      </linearGradient>
+    </defs>
+    <circle cx="150" cy="150" r="140" stroke="url(#ring)" stroke-opacity="0.35" stroke-width="1"/>
+    <circle cx="150" cy="150" r="112" stroke="url(#ring)" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="150" cy="150" r="84" stroke="url(#ring)" stroke-width="2"/>
+    <circle cx="150" cy="150" r="84" fill="url(#core)" fill-opacity="0.55"/>
+    <g stroke="#bae6fd" stroke-opacity="0.75" stroke-width="2" stroke-linecap="round">
+      <path d="M150 66 L150 92"/><path d="M150 208 L150 234"/>
+      <path d="M66 150 L92 150"/><path d="M208 150 L234 150"/>
+    </g>
+    <circle cx="150" cy="150" r="7" fill="#f0f9ff"/>
+    <path d="M124 116 A44 44 0 0 1 182 112" stroke="#f0f9ff" stroke-opacity="0.8" stroke-width="3" stroke-linecap="round"/>
+  </svg>
+  <div class="content">
+    <div class="eyebrow">Decky Loader for Windows</div>
+    <h1>Clarity</h1>
+    <div class="tag">Per-game OptiScaler with AMD FSR 4 Lite and frame generation</div>
+    <div class="chips">
+      <div class="chip"><b>FSR 4</b> Lite</div>
+      <div class="chip">Frame generation</div>
+      <div class="chip">One-tap install &amp; clean remove</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
