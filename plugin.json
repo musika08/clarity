@@ -1,0 +1,11 @@
+{
+  "api_version": 1,
+  "name": "Clarity",
+  "author": "Musika",
+  "flags": ["root"],
+  "publish": {
+    "tags": ["upscaling", "fsr", "frame generation", "optiscaler"],
+    "description": "Sharper, smoother games: installs OptiScaler per game with AMD FSR 4 Lite and frame generation (unofficial).",
+    "image": ""
+  }
+}

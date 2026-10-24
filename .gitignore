@@ -4,3 +4,4 @@ bin/optiscaler/
 __pycache__/
 .pytest_cache/
 .superpowers/
+.venv/
