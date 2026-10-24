@@ -4,9 +4,9 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-# panel.html frames src\panel-shot.png: a real capture of the Clarity panel taken from Steam (CDP Page.captureScreenshot
-# of the QuickAccess view while it is on screen), cropped to the panel's width.
-$pages = @{ 'banner' = '1280,400'; 'how-it-works' = '1280,560'; 'panel' = '640,1120' }
+# panels.html frames src\panel-top.png and src\panel-bottom.png: real captures of the Clarity panel taken from Steam
+# (CDP Page.captureScreenshot of the QuickAccess view while it is on screen), cropped to the panel's width.
+$pages = @{ 'banner' = '1280,400'; 'how-it-works' = '1280,560'; 'panels' = '1280,1060' }
 foreach ($name in $pages.Keys) {
     $src = Join-Path $root ".github\assets\src\$name.html"
     $out = Join-Path $root ".github\assets\$name.png"

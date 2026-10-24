@@ -35,7 +35,7 @@
 </table>
 
 <p align="center">
-  <img src=".github/assets/panel.png" alt="The Clarity panel in Steam's Quick Access menu" width="420">
+  <img src=".github/assets/panels.png" alt="The Clarity panel in Steam's Quick Access menu: the game list, and the anti-cheat flag, online-games note and settings" width="100%">
 </p>
 
 > [!CAUTION]
