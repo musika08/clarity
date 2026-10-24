@@ -8,16 +8,29 @@ import { Amd, Game, MODEL_OPTIONS, Model, amdLine, statusLine } from './view';
 type Reply = { ok: boolean; message: string };
 type Overview = Reply & { amd: Amd; build: string; amd_folder: string; games: Game[] };
 
-const getOverview = callable<[], Overview>('get_overview');
-const getGame = callable<[id: string], Reply & { game?: Game }>('get_game');
-const installGame = callable<[id: string], Reply>('install_game');
-const removeGame = callable<[id: string], Reply>('remove_game');
-const setModel = callable<[id: string, model: Model], Reply>('set_model');
-const setFrameGen = callable<[id: string, on: boolean], Reply>('set_frame_gen');
-const setExeFolder = callable<[id: string, folder: string], Reply>('set_exe_folder');
-const addGame = callable<[folder: string], Reply & { id?: string }>('add_game');
-const forgetGame = callable<[id: string], Reply>('forget_game');
-const setAmdSource = callable<[source: 'auto' | 'folder', folder: string | null], Reply>('set_amd_source');
+// A rejected call (the backend raised, or Decky lost the connection) becomes a failed reply, so the panel always
+// shows a message instead of silently doing nothing.
+function safe<A extends unknown[], R extends Reply>(fn: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  return async (...args: A) => {
+    try {
+      return await fn(...args);
+    } catch (e) {
+      return { ok: false, message: 'Clarity backend error: ' + String(e) } as R;
+    }
+  };
+}
+
+const getOverview = safe(callable<[], Overview>('get_overview'));
+const getGame = safe(callable<[id: string], Reply & { game?: Game }>('get_game'));
+const installGame = safe(callable<[id: string], Reply>('install_game'));
+const removeGame = safe(callable<[id: string], Reply>('remove_game'));
+const setModel = safe(callable<[id: string, model: Model], Reply>('set_model'));
+const setFrameGen = safe(callable<[id: string, on: boolean], Reply>('set_frame_gen'));
+const setExeFolder = safe(callable<[id: string, folder: string], Reply>('set_exe_folder'));
+const addGame = safe(callable<[folder: string], Reply & { id?: string }>('add_game'));
+const forgetGame = safe(callable<[id: string], Reply>('forget_game'));
+const setAmdSource = safe(callable<[source: 'auto' | 'folder', folder: string | null], Reply>('set_amd_source'));
+
 
 const FOLDER = 1; // FileSelectionType.FOLDER (a const enum in @decky/api's types)
 

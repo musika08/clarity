@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import os
 import sys
+import threading
 
 import decky  # type: ignore
 
@@ -20,6 +21,10 @@ NOT_DX12 = "This game may not be DirectX 12"
 NO_EXE = "Couldn't find this game's program. Use Change to pick the folder with its .exe."
 GONE = "That game is no longer in the list."
 INSTALLED_FIRST = "Remove OptiScaler from this game first."
+BUSY = "Clarity is still finishing another change. Try again in a moment."
+# One change to games or settings at a time, across panel reopenings (the panel's own busy flag is lost when it
+# closes): two overlapping installs in one folder could back up a file the other had already replaced.
+CHANGE_LOCK = threading.Lock()
 
 
 def settings_path() -> str:
@@ -156,6 +161,21 @@ class Plugin:
             return _fail(RUNNING)
         return (*e, choice.folder)
 
+    async def _run(self, work, change: bool = False) -> dict:
+        """Run work() in a thread; a change runs only when no other change is running. Errors become messages."""
+        def guarded():
+            if change and not CHANGE_LOCK.acquire(blocking=False):
+                return _fail(BUSY)
+            try:
+                return work()
+            except Exception as e:  # noqa: BLE001  (shown to the user instead of failing silently)
+                decky.logger.exception("Clarity: call failed")
+                return _fail(f"Something went wrong: {e}")
+            finally:
+                if change:
+                    CHANGE_LOCK.release()
+        return await asyncio.to_thread(guarded)
+
     # ---- callable methods ----
 
     async def get_overview(self) -> dict:
@@ -166,7 +186,7 @@ class Plugin:
             amd = {"found": pair is not None, "version": pair.version if pair else "",
                    "source": self.settings.amd_source, "message": why}
             return _ok(amd=amd, build=self._build(), amd_folder=self.settings.amd_folder, games=rows)
-        return await asyncio.to_thread(work)
+        return await self._run(work)
 
     async def get_game(self, gid) -> dict:
         def work():
@@ -174,7 +194,7 @@ class Plugin:
             if e is None:
                 return _fail(GONE)
             return _ok(game=self._row(*e, self._process_paths(), check_dx12=True))
-        return await asyncio.to_thread(work)
+        return await self._run(work)
 
     async def install_game(self, gid) -> dict:
         def work():
@@ -187,7 +207,7 @@ class Plugin:
                 return _fail(why)
             r = installer.install(folder, self._payload, pair, entry["model"], entry["frame_gen"], self._build())
             return {"ok": r.ok, "message": r.message}
-        return await asyncio.to_thread(work)
+        return await self._run(work, change=True)
 
     async def remove_game(self, gid) -> dict:
         def work():
@@ -196,7 +216,7 @@ class Plugin:
                 return got
             r = installer.remove(got[4])
             return {"ok": r.ok, "message": r.message}
-        return await asyncio.to_thread(work)
+        return await self._run(work, change=True)
 
     async def _set_choice(self, gid, key, value) -> dict:
         def work():
@@ -210,7 +230,7 @@ class Plugin:
                 return _ok("Saved. It applies when you install OptiScaler in this game.")
             r = installer.set_choices(folder, entry["model"], entry["frame_gen"])
             return {"ok": r.ok, "message": r.message}
-        return await asyncio.to_thread(work)
+        return await self._run(work, change=True)
 
     async def set_model(self, gid, model) -> dict:
         if model not in MODELS:
@@ -237,7 +257,7 @@ class Plugin:
             entry["exe_folder"], entry["exe"] = folder, exe
             self._store(gid, entry)
             return _ok("Game folder changed.")
-        return await asyncio.to_thread(work)
+        return await self._run(work, change=True)
 
     async def add_game(self, folder) -> dict:
         def work():
@@ -250,7 +270,7 @@ class Plugin:
             name = os.path.splitext(os.path.basename(exe))[0]
             self._store(gid, {**game_defaults(), "name": name, "exe_folder": folder, "exe": exe})
             return _ok(f"Added {name}.", id=gid)
-        return await asyncio.to_thread(work)
+        return await self._run(work, change=True)
 
     async def forget_game(self, gid) -> dict:
         def work():
@@ -264,7 +284,7 @@ class Plugin:
             del self.settings.games[gid]
             self.settings.save()
             return _ok("Removed from the list.")
-        return await asyncio.to_thread(work)
+        return await self._run(work, change=True)
 
     async def set_amd_source(self, source, folder=None) -> dict:
         if source not in AMD_SOURCES:
@@ -279,4 +299,4 @@ class Plugin:
             self.settings.save()
             pair, why = self._amd_pair(refresh=True)
             return _ok(f"AMD FSR 4 files: found ({pair.version})" if pair else why)
-        return await asyncio.to_thread(work)
+        return await self._run(work, change=True)

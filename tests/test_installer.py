@@ -268,3 +268,24 @@ def test_receipt_written_atomically(tmp_path, payload, amd, monkeypatch):
     assert installer.install(g, payload, amd, "lite", False, "build").ok
     leftovers = [f for f in os.listdir(os.path.join(g, ".clarity")) if f != "receipt.json" and f != "backup"]
     assert leftovers == []
+
+
+def test_remove_with_missing_backup_reports(tmp_path, payload, amd):
+    g = _game(tmp_path)
+    _w(os.path.join(g, DX_NAME), b"game-own-dx")
+    assert installer.install(g, payload, amd, "lite", False, "build").ok
+    os.remove(os.path.join(g, ".clarity", "backup", DX_NAME))
+    r = installer.remove(g)
+    assert r.ok is False and DX_NAME in r.message
+
+
+def test_set_choices_on_unwritable_ini_reports(tmp_path, payload, amd, monkeypatch):
+    g = _game(tmp_path)
+    assert installer.install(g, payload, amd, "lite", False, "build").ok
+
+    def denied(*a):
+        raise PermissionError("OptiScaler.ini is read-only")
+
+    monkeypatch.setattr(installer, "apply_choices", denied)
+    r = installer.set_choices(g, "auto", True)
+    assert r.ok is False and "read-only" in r.message

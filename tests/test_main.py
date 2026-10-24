@@ -163,3 +163,37 @@ def test_set_amd_source(env):
 def test_unknown_game(env):
     p, *_ = env
     assert run(p.install_game("steam:999")) == {"ok": False, "message": "That game is no longer in the list."}
+
+
+def test_second_change_refused_while_one_runs(env):
+    p, *_ = env
+    assert main.CHANGE_LOCK.acquire(blocking=False)
+    try:
+        for call in (p.install_game("steam:1245620"), p.remove_game("steam:1245620"),
+                     p.set_model("steam:1245620", "auto"), p.set_frame_gen("steam:1245620", True),
+                     p.set_exe_folder("steam:1245620", "x"), p.forget_game("manual:x")):
+            assert run(call) == {"ok": False, "message": main.BUSY}
+    finally:
+        main.CHANGE_LOCK.release()
+    assert run(p.install_game("steam:1245620"))["ok"]
+
+
+def test_backend_error_becomes_message(env, monkeypatch):
+    p, *_ = env
+    assert run(p.install_game("steam:1245620"))["ok"]
+
+    def locked(folder):
+        raise PermissionError("dxgi.dll is in use")
+
+    monkeypatch.setattr(main.installer, "remove", locked)
+    r = run(p.remove_game("steam:1245620"))
+    assert r["ok"] is False and "dxgi.dll is in use" in r["message"]
+
+    def no_disk():
+        raise OSError("disk full")
+
+    monkeypatch.setattr(p.settings, "save", no_disk)
+    r = run(p.set_model("steam:1245620", "auto"))
+    assert r["ok"] is False and "disk full" in r["message"]
+    r = run(p.get_overview())
+    assert r["ok"] is True

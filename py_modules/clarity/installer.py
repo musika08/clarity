@@ -226,6 +226,13 @@ def status(exe_folder: str) -> str:
 
 
 def remove(exe_folder: str) -> Result:
+    try:
+        return _remove(exe_folder)
+    except Exception as e:  # noqa: BLE001  (reported; a second Remove picks up where this one stopped)
+        return Result(False, f"Remove stopped part-way: {e}. Close anything using the game's files and try again.")
+
+
+def _remove(exe_folder: str) -> Result:
     if not os.path.exists(os.path.join(exe_folder, RECEIPT)):
         return Result(False, "OptiScaler is not installed in this game.")
     receipt = _read_receipt(exe_folder)
@@ -235,6 +242,12 @@ def remove(exe_folder: str) -> Result:
     # An interrupted install's last file may be half-copied, so its hash can't be trusted: everything it lists is
     # Clarity's (added files did not exist before; replaced ones have a full backup taken before the copy).
     interrupted = not _complete(receipt)
+    missing = [e["path"] for e in receipt.get("replaced", [])
+               if not os.path.isfile(os.path.join(exe_folder, e["backup"]))]
+    if missing:
+        return Result(False, "Clarity's backup of " + ", ".join(missing) + " is missing, so the game's own file can't "
+                             "be put back. Nothing was removed. Use Steam's \"Verify integrity of game files\" to "
+                             "repair the game.")
     kept = []
     for entry in receipt.get("replaced", []):
         dst = os.path.join(exe_folder, entry["path"])
@@ -272,5 +285,8 @@ def set_choices(exe_folder: str, model: str, frame_gen: bool) -> Result:
     ini_path = os.path.join(exe_folder, INI_NAME)
     if not os.path.exists(ini_path):
         return Result(False, "OptiScaler's settings file is missing from this game. Remove and install again.")
-    apply_choices(ini_path, model, frame_gen)
+    try:
+        apply_choices(ini_path, model, frame_gen)
+    except Exception as e:  # noqa: BLE001
+        return Result(False, f"Couldn't change OptiScaler's settings file: {e}")
     return Result(True, "Saved. It applies the next time the game starts.")
