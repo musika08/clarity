@@ -1,6 +1,6 @@
 {
   "name": "clarity",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Decky plugin: installs OptiScaler per game with AMD FSR 4 Lite and frame generation.",
   "type": "module",
   "private": true,
