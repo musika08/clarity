@@ -30,6 +30,7 @@ const setExeFolder = safe(callable<[id: string, folder: string], Reply>('set_exe
 const addGame = safe(callable<[folder: string], Reply & { id?: string }>('add_game'));
 const forgetGame = safe(callable<[id: string], Reply>('forget_game'));
 const setAmdSource = safe(callable<[source: 'auto' | 'folder', folder: string | null], Reply>('set_amd_source'));
+const updateAmdDriver = safe(callable<[], Reply>('update_amd_driver'));
 
 
 const FOLDER = 1; // FileSelectionType.FOLDER (a const enum in @decky/api's types)
@@ -380,6 +381,29 @@ function Content() {
             }}
           >
             Pick AMD files folder
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            description="Opens AMD's driver updater. The driver brings the FSR 4 files."
+            onClick={async () => {
+              const r = await updateAmdDriver();
+              toaster.toast({ title: 'Clarity', body: r.message, duration: 15000 });
+            }}
+          >
+            Update AMD driver
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            onClick={async () => {
+              show(await setAmdSource(amd.source, null));
+              await load();
+            }}
+          >
+            Check AMD files again
           </ButtonItem>
         </PanelSectionRow>
         <Note text={'Packed OptiScaler: ' + (overview.build || 'missing')} color="#8b929a" />

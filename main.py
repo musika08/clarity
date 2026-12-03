@@ -24,6 +24,12 @@ NO_EXE = "Couldn't find this game's program. Use Change to pick the folder with 
 GONE = "That game is no longer in the list."
 INSTALLED_FIRST = "Remove OptiScaler from this game first."
 BUSY = "Clarity is still finishing another change. Try again in a moment."
+# AMD Software: Adrenalin Edition has its own driver updater; without it, AMD's download page has the auto-detect
+# installer. Clarity only opens them: a graphics driver install needs admin rights and the user watching it.
+AMD_DRIVERS_URL = "https://www.amd.com/en/support/download/drivers.html"
+ADRENALIN_EXE = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "AMD", "CNext", "CNext",
+                             "RadeonSoftware.exe")
+AFTER_UPDATE = " When the new driver is installed, restart if asked, then tap Check AMD files again."
 # One change to games or settings at a time, across panel reopenings (the panel's own busy flag is lost when it
 # closes): two overlapping installs in one folder could back up a file the other had already replaced.
 CHANGE_LOCK = threading.Lock()
@@ -306,6 +312,20 @@ class Plugin:
             self.settings.save()
             return _ok("Removed from the list.")
         return await self._run(work, change=True)
+
+    async def update_amd_driver(self) -> dict:
+        def work():
+            try:
+                if os.path.isfile(ADRENALIN_EXE):
+                    os.startfile(ADRENALIN_EXE)
+                    return _ok("Opened AMD Software. Go to System, then Check for updates, and install the newest "
+                               "driver." + AFTER_UPDATE)
+                os.startfile(AMD_DRIVERS_URL)
+                return _ok("Opened AMD's driver page in your browser (it may be behind Steam). Download and run the "
+                           "AMD Software: Adrenalin Edition auto-detect installer." + AFTER_UPDATE)
+            except OSError as e:
+                return _fail(f"Couldn't open the AMD driver updater ({e}). Visit {AMD_DRIVERS_URL}")
+        return await self._run(work)
 
     async def set_amd_source(self, source, folder=None) -> dict:
         if source not in AMD_SOURCES:

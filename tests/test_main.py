@@ -160,6 +160,37 @@ def test_set_amd_source(env):
     assert run(p.set_amd_source("somewhere"))["ok"] is False
 
 
+def test_update_amd_driver_opens_adrenalin_when_installed(env, monkeypatch, tmp_path):
+    p = env[0]
+    exe = str(tmp_path / "RadeonSoftware.exe")
+    _w(exe, b"x")
+    opened = []
+    monkeypatch.setattr(main, "ADRENALIN_EXE", exe)
+    monkeypatch.setattr(main.os, "startfile", opened.append, raising=False)
+    r = run(p.update_amd_driver())
+    assert r["ok"] and opened == [exe] and "Check for updates" in r["message"]
+
+
+def test_update_amd_driver_opens_download_page_otherwise(env, monkeypatch, tmp_path):
+    p = env[0]
+    opened = []
+    monkeypatch.setattr(main, "ADRENALIN_EXE", str(tmp_path / "missing.exe"))
+    monkeypatch.setattr(main.os, "startfile", opened.append, raising=False)
+    r = run(p.update_amd_driver())
+    assert r["ok"] and opened == [main.AMD_DRIVERS_URL] and "Check AMD files again" in r["message"]
+
+
+def test_update_amd_driver_failure_becomes_message(env, monkeypatch, tmp_path):
+    p = env[0]
+
+    def fail(_target):
+        raise OSError("no handler")
+    monkeypatch.setattr(main, "ADRENALIN_EXE", str(tmp_path / "missing.exe"))
+    monkeypatch.setattr(main.os, "startfile", fail, raising=False)
+    r = run(p.update_amd_driver())
+    assert r["ok"] is False and main.AMD_DRIVERS_URL in r["message"]
+
+
 def test_unknown_game(env):
     p, *_ = env
     assert run(p.install_game("steam:999")) == {"ok": False, "message": "That game is no longer in the list."}
