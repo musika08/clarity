@@ -1,8 +1,8 @@
 """Install and remove OptiScaler in one game's exe folder, with backups and a receipt.
 
 Install copies the packed OptiScaler (OptiScaler.dll under a proxy name, OptiScaler.ini, the OptiScaler\\ and
-Licenses\\ folders) and the two AMD files into the exe folder. Every file it would overwrite is first copied to
-.clarity\\backup\\; the receipt (.clarity\\receipt.json) lists every file added or replaced with the sha256 Clarity
+Licenses\\ folders) and the AMD files (amdvkffx64.dll only when the driver has it) into the exe folder. Every file
+it would overwrite is first copied to .clarity\\backup\\; the receipt (.clarity\\receipt.json) lists every file added or replaced with the sha256 Clarity
 wrote, and the folders it created. Any failure part-way undoes the steps already done.
 
 Remove deletes only files that still hold what Clarity wrote, puts the backups back, and lists any file a game update
@@ -142,7 +142,9 @@ def _targets(payload_dir: str, amd: AmdPair, proxy: str) -> list[tuple[str, str]
             for f in sorted(files):
                 src = os.path.join(root, f)
                 out.append((src, os.path.relpath(src, payload_dir)))
-    out += [(amd.dx_path, DX_NAME), (amd.vk_path, VK_NAME)]
+    out.append((amd.dx_path, DX_NAME))
+    if amd.lite:                                         # no amdvkffx64.dll: Standard model only
+        out.append((amd.vk_path, VK_NAME))
     return out
 
 

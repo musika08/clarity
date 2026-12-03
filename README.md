@@ -81,7 +81,7 @@ Clarity owns a few lines of the game's `OptiScaler.ini` and leaves every other b
 | Frame generation on | `[FrameGen] Enabled=true`, `FGInput=upscaler`, `FGOutput=fsrfg` |
 | Frame generation off | `Enabled=false`, `FGInput=auto`, `FGOutput=auto` |
 
-The AMD FSR 4 files (`amdxcffx64.dll` for DirectX 12 and `amdvkffx64.dll`, the only one with the Lite model) come from the AMD driver in the Windows driver store, or from a folder you pick. Both must pass Windows' signature check.
+The AMD FSR 4 files (`amdxcffx64.dll` for DirectX 12 and `amdvkffx64.dll`, the only one with the Lite model) come from the AMD driver in the Windows driver store, or from a folder you pick. Both must pass Windows' signature check. Some drivers (AMD's 2.4.0.4541 FSR 4 files among them) ship only `amdxcffx64.dll`: Clarity then uses the Standard model and says so in the panel.
 
 </details>
 

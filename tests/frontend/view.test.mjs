@@ -38,3 +38,18 @@ test('support link', () => {
   assert.equal(SUPPORT_URL, 'https://ko-fi.com/musika');
   assert.equal(SUPPORT_LABEL, 'Support Musika on Ko-fi');
 });
+
+
+import { modelOptions } from '../../src/view.ts';
+
+test('amdLine says Standard only without the Vulkan file', () => {
+  assert.equal(amdLine({ found: true, version: '2.4.0.4541', source: 'auto', message: '', lite: false, note: '' }),
+    'AMD FSR 4 files: found (driver 2.4.0.4541), Standard model only');
+  assert.equal(amdLine({ found: true, version: '2.4.0.4541', source: 'auto', message: '', lite: true, note: '' }),
+    'AMD FSR 4 files: found (driver 2.4.0.4541)');
+});
+
+test('modelOptions keeps only allowed models, in order', () => {
+  assert.deepEqual(modelOptions(['standard']).map((o) => o.data), ['standard']);
+  assert.deepEqual(modelOptions(['lite', 'standard', 'auto']).map((o) => o.label), ['Lite', 'Standard', 'Auto']);
+});

@@ -2,9 +2,13 @@
 INT8 Lite model, per OptiScaler.ini). They are AMD's, so Clarity never ships them: it copies them from the AMD
 driver's folders in the Windows driver store, or from a folder the user picks.
 
-A pair is used only when both files are there, have the same version and pass Windows' signature check. Driver
+A pair is used when both files are there, have the same version and pass Windows' signature check. Driver
 files are catalog-signed, so the check goes through Get-AuthenticodeSignature (which reads catalogs), not just an
 embedded signature.
+
+Some drivers (current AMD and PC-maker ones alike) ship amdxcffx64.dll without amdvkffx64.dll. That file alone, when
+signed, still gives the INT8 "Standard" model, so it is accepted with lite=False: Lite (and Auto, which can pick Lite)
+then can't be used.
 """
 import ctypes
 import glob
@@ -25,6 +29,7 @@ class AmdPair:
     folder: str                      # folder of amdxcffx64.dll
     version: str
     vk_folder: str = ""              # folder of amdvkffx64.dll when the driver keeps it apart; "" = same folder
+    lite: bool = True                # amdvkffx64.dll is there too, so the INT8 Lite model can be used
 
     @property
     def dx_path(self) -> str:
@@ -76,9 +81,8 @@ def _dotted(v) -> str:
     return ".".join(str(x) for x in v)
 
 
-NO_VK_HINT = (f"{VK_NAME} holds the INT8 FSR 4 Lite model and comes only with AMD's driver; some driver builds "
-              "(often PC-maker or Windows Update ones) leave it out. Install AMD Software: Adrenalin Edition from "
-              "amd.com.")
+LITE_NOTE = (f"Only {DX_NAME} was found, so games use the Standard FSR 4 model. The Lite model needs {VK_NAME}, "
+             "which this AMD driver doesn't include.")
 
 
 def _check_paths(dx_folder: str, vk_folder: str, version_of, signed) -> tuple[Optional[AmdPair], str]:
@@ -87,7 +91,7 @@ def _check_paths(dx_folder: str, vk_folder: str, version_of, signed) -> tuple[Op
     if not has_dx and not has_vk:
         return None, f"Neither {DX_NAME} nor {VK_NAME} is in that folder."
     if not has_vk:
-        return None, f"Only {DX_NAME} is in that folder; {VK_NAME} is missing. {NO_VK_HINT}"
+        return _check_dx_only(dx_folder, version_of, signed)
     if not has_dx:
         return None, f"Only {VK_NAME} is in that folder; {DX_NAME} is missing."
     v1, v2 = version_of(dx), version_of(vk)
@@ -96,6 +100,16 @@ def _check_paths(dx_folder: str, vk_folder: str, version_of, signed) -> tuple[Op
     if not (signed(dx) and signed(vk)):
         return None, "The AMD files in that folder are not signed by AMD's driver publisher."
     return AmdPair(dx_folder, _dotted(v1), "" if vk_folder == dx_folder else vk_folder), ""
+
+
+def _check_dx_only(folder: str, version_of, signed) -> tuple[Optional[AmdPair], str]:
+    dx = os.path.join(folder, DX_NAME)
+    v = version_of(dx)
+    if v is None:
+        return None, f"Windows can't read the version of {DX_NAME} in that folder."
+    if not signed(dx):
+        return None, f"{DX_NAME} in that folder is not signed by AMD's driver publisher."
+    return AmdPair(folder, _dotted(v), lite=False), ""
 
 
 def _check(folder: str, version_of, signed) -> tuple[Optional[AmdPair], str]:
@@ -143,10 +157,14 @@ def find_pair(source: str, folder: str, version_of: Callable = file_version,
         pair, _why = _check_paths(f, vf, version_of, signed)
         if pair:
             return pair, ""
-    if dx_folders and not vk_folders:
-        return None, f"The AMD driver has {DX_NAME} but not {VK_NAME}. {NO_VK_HINT}"
-    if dx_folders and vk_folders:
-        return None, ("The AMD driver's two FSR 4 files are not the same version or are not signed. Update the AMD "
+    # No usable pair: the newest signed amdxcffx64.dll on its own still gives the Standard model.
+    dx_only = [(v, f) for f in dx_folders if (v := version_of(os.path.join(f, DX_NAME))) is not None]
+    for _v, f in sorted(dx_only, reverse=True):
+        pair, _why = _check_dx_only(f, version_of, signed)
+        if pair:
+            return pair, ""
+    if dx_folders:
+        return None, (f"The AMD driver's {DX_NAME} is not signed or its version can't be read. Update the AMD "
                       "graphics driver.")
     return None, ("The AMD driver's FSR 4 files were not found. Update the AMD graphics driver, or pick a folder "
                   "that has amdxcffx64.dll and amdvkffx64.dll.")

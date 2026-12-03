@@ -3,7 +3,7 @@ import { ButtonItem, Focusable, Navigation, PanelSection, PanelSectionRow, Toggl
 import { useEffect, useRef, useState } from 'react';
 import { FaCheck, FaEye } from 'react-icons/fa';
 import { PickerOption, choose, focusIndex, pressCancel, pressRow, rowValue } from './picker';
-import { Amd, Game, MODEL_OPTIONS, Model, ONLINE_NOTE, SUPPORT_LABEL, SUPPORT_URL, amdLine, anticheatLine, statusLine } from './view';
+import { Amd, Game, Model, ONLINE_NOTE, SUPPORT_LABEL, SUPPORT_URL, amdLine, anticheatLine, modelOptions, statusLine } from './view';
 
 type Reply = { ok: boolean; message: string };
 type Overview = Reply & { amd: Amd; build: string; amd_folder: string; games: Game[] };
@@ -227,7 +227,7 @@ function GamePage(props: { id: string; onBack: () => void; onChanged: () => void
       <PanelSectionRow>
         <InlinePicker
           label="FSR 4 model"
-          options={MODEL_OPTIONS}
+          options={modelOptions(game.models)}
           value={game.model}
           disabled={busy}
           onChange={(m: Model) => act(() => setModel(game.id, m))}
@@ -328,6 +328,7 @@ function Content() {
       <PanelSection>
         <Note text={amdLine(amd)} color={amd.found ? '#8bc34a' : '#ff6b6b'} />
         {!amd.found && amd.message && <Note text={amd.message} color="#8b929a" />}
+        {amd.found && amd.note && <Note text={amd.note} color="#8b929a" />}
       </PanelSection>
       <PanelSection title="Games">
         {overview.games.length === 0 && <Note text="No games found. Use Add game for games outside Steam." />}
