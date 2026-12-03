@@ -142,7 +142,7 @@ def _targets(payload_dir: str, amd: AmdPair, proxy: str) -> list[tuple[str, str]
             for f in sorted(files):
                 src = os.path.join(root, f)
                 out.append((src, os.path.relpath(src, payload_dir)))
-    out += [(os.path.join(amd.folder, DX_NAME), DX_NAME), (os.path.join(amd.folder, VK_NAME), VK_NAME)]
+    out += [(amd.dx_path, DX_NAME), (amd.vk_path, VK_NAME)]
     return out
 
 

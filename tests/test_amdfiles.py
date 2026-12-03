@@ -44,6 +44,33 @@ def test_find_pair_auto_skips_mismatched_versions(tmp_path, monkeypatch):
     assert pair is None and "AMD driver" in why
 
 
+def test_find_pair_auto_pairs_across_driver_packages(tmp_path, monkeypatch):
+    store = _store(tmp_path, monkeypatch)
+    dx = _pair(os.path.join(store, "u0206236.inf_amd64_aaa", "B1"), names=(DX_NAME,))
+    vk = _pair(os.path.join(store, "amdvlk.inf_amd64_bbb", "B2"), names=(VK_NAME,))
+    ver = {os.path.join(dx, DX_NAME): (2, 4, 0, 1), os.path.join(vk, VK_NAME): (2, 4, 0, 1)}
+    pair, why = amdfiles.find_pair("auto", "", version_of=ver.get, signed=lambda p: True)
+    assert (pair, why) == (AmdPair(dx, "2.4.0.1", vk), "")
+    assert pair.dx_path == os.path.join(dx, DX_NAME) and pair.vk_path == os.path.join(vk, VK_NAME)
+
+
+def test_find_pair_auto_prefers_same_folder_pair(tmp_path, monkeypatch):
+    store = _store(tmp_path, monkeypatch)
+    both = _pair(os.path.join(store, "u0206236.inf_amd64_aaa", "B1"))
+    _pair(os.path.join(store, "amdvlk.inf_amd64_bbb", "B2"), names=(VK_NAME,))
+    pair, why = amdfiles.find_pair("auto", "", version_of=lambda p: (2, 4, 0, 1), signed=lambda p: True)
+    assert (pair, why) == (AmdPair(both, "2.4.0.1"), "")
+    assert pair.vk_path == os.path.join(both, VK_NAME)
+
+
+def test_find_pair_auto_driver_without_vulkan_file(tmp_path, monkeypatch):
+    store = _store(tmp_path, monkeypatch)
+    _pair(os.path.join(store, "u0206236.inf_amd64_aaa", "B1"), names=(DX_NAME,))
+    pair, why = amdfiles.find_pair("auto", "", version_of=lambda p: (2, 4, 0, 1), signed=lambda p: True)
+    assert pair is None
+    assert why.startswith("The AMD driver has amdxcffx64.dll but not amdvkffx64.dll.") and "Adrenalin" in why
+
+
 def test_find_pair_folder(tmp_path):
     f = _pair(str(tmp_path / "Optiscaler"))
     pair, why = amdfiles.find_pair("folder", f, version_of=lambda p: (2, 4, 0, 4370), signed=lambda p: True)
@@ -54,7 +81,8 @@ def test_find_pair_half_pair(tmp_path):
     f = _pair(str(tmp_path / "Half"), names=(DX_NAME,))
     pair, why = amdfiles.find_pair("folder", f, version_of=lambda p: (2, 4, 0, 4370), signed=lambda p: True)
     assert pair is None
-    assert why == "Only amdxcffx64.dll is in that folder; amdvkffx64.dll is missing."
+    assert why.startswith("Only amdxcffx64.dll is in that folder; amdvkffx64.dll is missing.")
+    assert "Adrenalin" in why
 
 
 def test_find_pair_unsigned(tmp_path):
