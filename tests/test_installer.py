@@ -303,3 +303,16 @@ def test_status_does_not_rehash_unchanged_files(tmp_path, payload, amd, monkeypa
     _w(os.path.join(g, "dxgi.dll"), b"changed by a game update")
     assert installer.status(g) == "needs_reinstall"
     assert len(calls) == 1
+
+
+def test_install_without_vulkan_file_copies_only_dx(tmp_path, payload, amd):
+    g = _game(tmp_path)
+    before = _listing(g)
+    dx_only = AmdPair(amd.folder, amd.version, lite=False)
+    r = installer.install(g, payload, dx_only, "standard", False, "build")
+    assert r.ok, r.message
+    assert open(os.path.join(g, DX_NAME), "rb").read() == b"dx-new"
+    assert not os.path.exists(os.path.join(g, VK_NAME))
+    assert b"Fsr4Model=1" in open(os.path.join(g, "OptiScaler.ini"), "rb").read()
+    assert installer.status(g) == "installed"
+    assert installer.remove(g).ok and _listing(g) == before

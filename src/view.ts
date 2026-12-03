@@ -3,7 +3,14 @@
 export type Model = 'lite' | 'standard' | 'auto';
 export type Status = 'not_installed' | 'installed' | 'needs_reinstall';
 
-export type Amd = { found: boolean; version: string; source: 'auto' | 'folder'; message: string };
+export type Amd = {
+  found: boolean;
+  version: string;
+  source: 'auto' | 'folder';
+  message: string;
+  lite: boolean; // amdvkffx64.dll is there too, so Lite and Auto can be used
+  note: string;
+};
 
 export type Game = {
   id: string;
@@ -11,6 +18,7 @@ export type Game = {
   source: 'steam' | 'manual';
   status: Status;
   model: Model;
+  models: Model[]; // the models the AMD files allow
   frame_gen: boolean;
   exe_folder: string | null;
   warning: string;
@@ -25,11 +33,16 @@ export const MODEL_OPTIONS: { data: Model; label: string }[] = [
   { data: 'auto', label: 'Auto' },
 ];
 
-export function amdLine(amd: Amd): string {
+export function modelOptions(allowed: Model[]): { data: Model; label: string }[] {
+  return MODEL_OPTIONS.filter((o) => allowed.includes(o.data));
+}
+
+export function amdLine(amd: Pick<Amd, 'found' | 'version' | 'source'> & { lite?: boolean }): string {
   if (!amd.found) return 'AMD FSR 4 files: not found, pick folder';
-  return amd.source === 'auto'
+  const line = amd.source === 'auto'
     ? `AMD FSR 4 files: found (driver ${amd.version})`
     : `AMD FSR 4 files: found (${amd.version})`;
+  return amd.lite === false ? line + ', Standard model only' : line;
 }
 
 export function statusLine(g: Pick<Game, 'status' | 'model' | 'frame_gen'>): string {

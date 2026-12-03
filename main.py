@@ -29,6 +29,8 @@ BUSY = "Clarity is still finishing another change. Try again in a moment."
 AMD_DRIVERS_URL = "https://www.amd.com/en/support/download/drivers.html"
 ADRENALIN_EXE = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "AMD", "CNext", "CNext",
                              "RadeonSoftware.exe")
+LITE_UNAVAILABLE = ("Only the Standard model works with these AMD files: Lite needs amdvkffx64.dll, which this AMD "
+                    "driver doesn't include.")
 AFTER_UPDATE = " When the new driver is installed, restart if asked, then tap Check AMD files again."
 # One change to games or settings at a time, across panel reopenings (the panel's own busy flag is lost when it
 # closes): two overlapping installs in one folder could back up a file the other had already replaced.
@@ -105,6 +107,15 @@ class Plugin:
             self._amd = self._find_pair(self.settings.amd_source, self.settings.amd_folder)
         return self._amd
 
+    def _models(self) -> tuple:
+        """The FSR 4 models the AMD files allow: all of them, or only Standard without amdvkffx64.dll."""
+        pair, _why = self._amd_pair()
+        return ("standard",) if pair is not None and not pair.lite else MODELS
+
+    def _effective(self, model: str) -> str:
+        """The model a game really gets: a saved Lite or Auto choice becomes Standard when Lite can't be used."""
+        return model if model in self._models() else "standard"
+
     def _entries(self) -> list[tuple[str, str, dict, str]]:
         """(id, source, settings entry, install dir or '') for Steam games then hand-added ones."""
         out = []
@@ -159,7 +170,8 @@ class Plugin:
             warning = RUNNING
         elif check_dx12 and choice.exe and not self._dx12(choice.exe):
             warning = NOT_DX12
-        return {"id": gid, "name": entry["name"], "source": source, "status": status, "model": entry["model"],
+        return {"id": gid, "name": entry["name"], "source": source, "status": status,
+                "model": self._effective(entry["model"]), "models": list(self._models()),
                 "frame_gen": entry["frame_gen"], "exe_folder": folder, "warning": warning,
                 "anticheat": self._anticheat(install_dir, folder)}
 
@@ -208,7 +220,9 @@ class Plugin:
             running = self._process_paths()
             rows = [self._row(*e, running, check_dx12=False) for e in self._entries()]
             amd = {"found": pair is not None, "version": pair.version if pair else "",
-                   "source": self.settings.amd_source, "message": why}
+                   "source": self.settings.amd_source, "message": why,
+                   "lite": pair is not None and pair.lite,
+                   "note": amdfiles.LITE_NOTE if pair is not None and not pair.lite else ""}
             return _ok(amd=amd, build=self._build(), amd_folder=self.settings.amd_folder, games=rows)
         return await self._run(work)
 
@@ -232,7 +246,8 @@ class Plugin:
             pair, why = self._amd_pair(refresh=True)
             if pair is None:
                 return _fail(why)
-            r = installer.install(folder, self._payload, pair, entry["model"], entry["frame_gen"], self._build())
+            r = installer.install(folder, self._payload, pair, self._effective(entry["model"]), entry["frame_gen"],
+                                  self._build())
             return {"ok": r.ok, "message": r.message}
         return await self._run(work, change=True)
 
@@ -255,13 +270,15 @@ class Plugin:
             self._store(gid_, entry)
             if installer.status(folder) == "not_installed":
                 return _ok("Saved. It applies when you install OptiScaler in this game.")
-            r = installer.set_choices(folder, entry["model"], entry["frame_gen"])
+            r = installer.set_choices(folder, self._effective(entry["model"]), entry["frame_gen"])
             return {"ok": r.ok, "message": r.message}
         return await self._run(work, change=True)
 
     async def set_model(self, gid, model) -> dict:
         if model not in MODELS:
             return _fail(f"Unknown FSR 4 model: {model}")
+        if model not in self._models():
+            return _fail(LITE_UNAVAILABLE)
         return await self._set_choice(gid, "model", model)
 
     async def set_frame_gen(self, gid, on) -> dict:
@@ -339,5 +356,7 @@ class Plugin:
                 self.settings.amd_folder = folder
             self.settings.save()
             pair, why = self._amd_pair(refresh=True)
-            return _ok(f"AMD FSR 4 files: found ({pair.version})" if pair else why)
+            if pair is None:
+                return _ok(why)
+            return _ok(f"AMD FSR 4 files: found ({pair.version})" + ("" if pair.lite else ". " + amdfiles.LITE_NOTE))
         return await self._run(work, change=True)

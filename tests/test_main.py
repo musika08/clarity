@@ -49,9 +49,11 @@ def test_overview_rows(env):
     p, _state, steam_game, _tmp = env
     o = run(p.get_overview())
     assert o["ok"] and o["build"] == "OptiScaler_v10.0.0-dev1_20261022"
-    assert o["amd"] == {"found": True, "version": "2.4.0.4370", "source": "auto", "message": ""}
+    assert o["amd"] == {"found": True, "version": "2.4.0.4370", "source": "auto", "message": "", "lite": True,
+                        "note": ""}
     assert o["games"] == [{"id": "steam:1245620", "name": "Elden Ring", "source": "steam", "status": "not_installed",
-                           "model": "lite", "frame_gen": False, "exe_folder": os.path.join(steam_game, "Game"),
+                           "model": "lite", "models": ["lite", "standard", "auto"], "frame_gen": False,
+                           "exe_folder": os.path.join(steam_game, "Game"),
                            "warning": "", "anticheat": ""}]
 
 
@@ -260,3 +262,30 @@ def test_manual_game_anticheat_found_in_parent_folders(env):
     _w(os.path.join(root, "start_protected_game.exe"), b"x")
     gid = run(p.add_game(folder))["id"]
     assert run(p.get_game(gid))["game"]["anticheat"] == "Easy Anti-Cheat"
+
+
+def test_standard_only_without_vulkan_file(env):
+    p, state, steam_game, _tmp = env
+    pair = state["pair"][0]
+    state["pair"] = (AmdPair(pair.folder, pair.version, lite=False), "")
+    p._amd_pair(refresh=True)
+    ov = run(p.get_overview())
+    assert ov["amd"]["found"] and ov["amd"]["lite"] is False and "Standard" in ov["amd"]["note"]
+    row = ov["games"][0]
+    assert (row["model"], row["models"]) == ("standard", ["standard"])     # saved Lite shows as Standard
+    r = run(p.set_model("steam:1245620", "lite"))
+    assert r["ok"] is False and "amdvkffx64.dll" in r["message"]
+    assert run(p.set_model("steam:1245620", "auto"))["ok"] is False
+    assert run(p.install_game("steam:1245620"))["ok"]
+    folder = os.path.join(steam_game, "Game")
+    assert b"Fsr4Model=1" in open(os.path.join(folder, "OptiScaler.ini"), "rb").read()
+    assert not os.path.exists(os.path.join(folder, VK_NAME))
+    assert run(p.set_frame_gen("steam:1245620", True))["ok"]                # rewrite keeps Standard
+    assert b"Fsr4Model=1" in open(os.path.join(folder, "OptiScaler.ini"), "rb").read()
+
+
+def test_all_models_with_vulkan_file(env):
+    p = env[0]
+    ov = run(p.get_overview())
+    assert ov["amd"]["lite"] is True and ov["amd"]["note"] == ""
+    assert ov["games"][0]["models"] == ["lite", "standard", "auto"]
