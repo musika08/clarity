@@ -90,6 +90,8 @@ The AMD FSR 4 files (`amdxcffx64.dll` for DirectX 12 and `amdvkffx64.dll`, the o
 | Device | Game | Result |
 |---|---|---|
 | ROG Xbox Ally X (Radeon 890M, AMD driver FSR 4 files 2.4.0.4370) | Final Fantasy VII Rebirth | FSR 4 **INT8 Lite** active, FSR frame generation 2x at about 116 FPS, clean remove |
+| ROG Xbox Ally X (Radeon 890M, AMD driver FSR 4 files 2.4.0.4541, no `amdvkffx64.dll`), Clarity 0.1.3 | Final Fantasy VII Rebirth | Works with FSR 4 **INT8 Standard** and FSR frame generation |
+| ROG Xbox Ally X, Clarity 0.1.3 | Warhammer 40,000: Space Marine 2 | **Doesn't start**: Easy Anti-Cheat rejects OptiScaler's `dxgi.dll` as an untrusted system file (error 0xc000007b). Remove OptiScaler and the game starts again |
 
 > [!NOTE]
 > Clarity packs a **pre-release OptiScaler build** (v10.0.0-dev, commit [`fa44a4a8`](https://github.com/optiscaler/OptiScaler/tree/fa44a4a8353fa2efc4e22dc5da4260515606d717)), the first with the FSR 4 Lite model. Results vary by game; Clarity currently targets DirectX 12 games.
